@@ -1,0 +1,78 @@
+import { josa } from '../core/table'
+import type { Port, Settings, Signal } from './types'
+
+export type Category = 'data' | 'transform' | 'visual' | 'model' | 'eval'
+export const CATEGORIES: { id: Category; name: string }[] = [
+  { id: 'data', name: '데이터' },
+  { id: 'transform', name: '변환' },
+  { id: 'visual', name: '시각화' },
+  { id: 'model', name: '모델' },
+  { id: 'eval', name: '평가' },
+]
+
+export interface WidgetSpec {
+  type: string
+  name: string
+  en: string
+  cat: Category
+  hint: string
+  inputs: Port[]
+  outputs: Port[]
+  defaults: Settings
+  /** 창의 기본 크기 */
+  size: [number, number]
+}
+
+const data = (id = 'data', label = '데이터', more: Partial<Port> = {}): Port => ({ id, label, type: 'data', ...more })
+const learnerOut: Port[] = [{ id: 'learner', label: '학습기', type: 'learner' }, { id: 'model', label: '학습된 모델', type: 'model' }]
+const picked = data('selected', '선택한 데이터')
+
+export const WIDGETS: WidgetSpec[] = [
+  { type: 'file', name: '파일', en: 'File', cat: 'data', hint: '내 컴퓨터의 CSV, 엑셀 파일을 엽니다.', inputs: [], outputs: [data()], defaults: { over: {} }, size: [520, 460] },
+  { type: 'dataset', name: '예제 데이터', en: 'Datasets', cat: 'data', hint: '바로 써 볼 수 있는 데이터를 고릅니다.', inputs: [], outputs: [data()], defaults: { id: 'iris' }, size: [460, 520] },
+  { type: 'table', name: '데이터 표', en: 'Data Table', cat: 'data', hint: '데이터를 표로 보고 행을 고릅니다.', inputs: [data()], outputs: [picked, data('data', '전체 데이터')], defaults: { sel: [] }, size: [640, 420] },
+  { type: 'save', name: '데이터 저장', en: 'Save Data', cat: 'data', hint: '결과를 CSV 파일로 내보냅니다.', inputs: [data()], outputs: [], defaults: { name: '' }, size: [380, 260] },
+
+  { type: 'columns', name: '열 선택', en: 'Select Columns', cat: 'transform', hint: '쓸 열을 고르고 맞힐 목표를 정합니다.', inputs: [data()], outputs: [data()], defaults: { roles: {} }, size: [500, 440] },
+  { type: 'rows', name: '행 선택', en: 'Select Rows', cat: 'transform', hint: '조건에 맞는 행만 남깁니다.', inputs: [data()], outputs: [data('match', '맞는 데이터'), data('rest', '나머지 데이터')], defaults: { conds: [] }, size: [540, 320] },
+
+  { type: 'scatter', name: '산점도', en: 'Scatter Plot', cat: 'visual', hint: '두 변수의 관계를 점으로 봅니다.', inputs: [data()], outputs: [picked, data('data', '전체 데이터')], defaults: { sel: [] }, size: [660, 480] },
+  { type: 'dist', name: '분포', en: 'Distributions', cat: 'visual', hint: '값이 어디에 몰려 있는지 막대로 봅니다.', inputs: [data()], outputs: [], defaults: { bins: 12 }, size: [600, 430] },
+  { type: 'box', name: '상자 그림', en: 'Box Plot', cat: 'visual', hint: '집단별 중앙값과 퍼진 정도를 비교합니다.', inputs: [data()], outputs: [], defaults: {}, size: [600, 400] },
+  { type: 'treeview', name: '트리 보기', en: 'Tree Viewer', cat: 'visual', hint: '결정 트리가 나눈 기준을 그림으로 봅니다.', inputs: [{ id: 'model', label: '트리 모델', type: 'model' }], outputs: [], defaults: {}, size: [720, 480] },
+
+  { type: 'tree', name: '결정 트리', en: 'Tree', cat: 'model', hint: '질문을 이어 가며 답을 맞힙니다.', inputs: [data('data', '데이터', { optional: true })], outputs: learnerOut, defaults: { maxDepth: 5, minLeaf: 2, minSplit: 5, majority: 95 }, size: [370, 500] },
+  { type: 'knn', name: 'k-최근접 이웃', en: 'kNN', cat: 'model', hint: '가장 가까운 이웃들을 보고 맞힙니다.', inputs: [data('data', '데이터', { optional: true })], outputs: learnerOut, defaults: { k: 5, metric: 'euclidean', weights: 'uniform' }, size: [360, 380] },
+  { type: 'logistic', name: '로지스틱 회귀', en: 'Logistic Regression', cat: 'model', hint: '범주에 속할 확률을 계산합니다.', inputs: [data('data', '데이터', { optional: true })], outputs: learnerOut, defaults: { C: 1 }, size: [460, 440] },
+  { type: 'linear', name: '선형 회귀', en: 'Linear Regression', cat: 'model', hint: '직선 관계로 숫자를 예측합니다.', inputs: [data('data', '데이터', { optional: true })], outputs: learnerOut, defaults: { alpha: 0 }, size: [460, 440] },
+
+  {
+    type: 'test', name: '모델 평가', en: 'Test and Score', cat: 'eval', hint: '여러 모델의 실력을 같은 시험으로 비교합니다.',
+    inputs: [data('data', '데이터'), { id: 'learner', label: '학습기', type: 'learner', many: true }, data('test', '시험 데이터', { optional: true })],
+    outputs: [{ id: 'eval', label: '평가 결과', type: 'eval' }], defaults: { scheme: 'cv', folds: 5, trainPct: 70 }, size: [640, 440],
+  },
+  {
+    type: 'predict', name: '예측', en: 'Predictions', cat: 'eval', hint: '학습된 모델로 새 데이터의 답을 구합니다.',
+    inputs: [data(), { id: 'model', label: '모델', type: 'model', many: true }], outputs: [data('data', '예측 결과')], defaults: {}, size: [660, 440],
+  },
+  { type: 'confusion', name: '혼동 행렬', en: 'Confusion Matrix', cat: 'eval', hint: '무엇을 무엇으로 헷갈렸는지 봅니다.', inputs: [{ id: 'eval', label: '평가 결과', type: 'eval' }], outputs: [picked], defaults: { run: 0, cells: [] }, size: [540, 530] },
+]
+
+export const SPEC = Object.fromEntries(WIDGETS.map(w => [w.type, w]))
+export const SIGNAL_NAME: Record<Signal, string> = { data: '데이터', learner: '학습기', model: '학습된 모델', eval: '평가 결과' }
+
+/** 두 위젯을 이을 수 있는 모든 방법. 앞에 있을수록 먼저 쓴다. */
+export function pairings(from: string, to: string) {
+  const out: { out: Port; in: Port }[] = []
+  for (const i of SPEC[to].inputs) for (const o of SPEC[from].outputs) if (o.type === i.type) out.push({ out: o, in: i })
+  return out
+}
+
+export function whyNot(from: string, to: string): string {
+  const a = SPEC[from], b = SPEC[to]
+  if (!a.outputs.length) return `${josa(a.name, '은', '는')} 내보내는 것이 없어 뒤에 이을 수 없어요.`
+  if (!b.inputs.length) return `${josa(b.name, '은', '는')} 시작 위젯이라 앞에 이을 수 없어요.`
+  const need = [...new Set(b.inputs.map(i => SIGNAL_NAME[i.type]))].join(' 또는 ')
+  const give = [...new Set(a.outputs.map(o => SIGNAL_NAME[o.type]))].join(', ')
+  return `${b.name}에는 ${josa(need, '이', '가')} 필요한데, ${josa(a.name, '은', '는')} ${josa(give, '을', '를')} 보내요.`
+}

@@ -1,0 +1,13 @@
+import type { ComponentType } from 'react'
+import { BoxView, DistView, ScatterView } from './charts'
+import { ColumnsView, DatasetView, FileView, RowsView, SaveView, TableView } from './data'
+import { ConfusionView, PredictView, TestView } from './evals'
+import { KnnView, LinearView, LogisticView, TreeView, TreeViewer } from './models'
+import type { ViewProps } from './parts'
+
+export const VIEWS: Record<string, ComponentType<ViewProps>> = {
+  file: FileView, dataset: DatasetView, table: TableView, save: SaveView, columns: ColumnsView, rows: RowsView,
+  scatter: ScatterView, dist: DistView, box: BoxView, treeview: TreeViewer,
+  tree: TreeView, knn: KnnView, logistic: LogisticView, linear: LinearView,
+  test: TestView, predict: PredictView, confusion: ConfusionView,
+}

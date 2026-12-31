@@ -1,0 +1,96 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import type { Column, Table } from '../core/table'
+import { features, target } from '../core/table'
+import type { Settings } from '../engine/types'
+import { setSettings } from '../store'
+
+export interface ViewProps { id: string; s: Settings; view: any }
+export const PALETTE = ['#2e86de', '#ef8e1b', '#1f9a7c', '#dd4f78', '#7a5bd0', '#0fa3b8', '#a8812a', '#6f7a8c', '#c2458f', '#5b8c2a']
+export const paint = (k: number) => (Number.isNaN(k) || k < 0 ? '#b6bcc8' : PALETTE[k % PALETTE.length])
+/** 옅은 파랑에서 짙은 파랑으로 이어지는 숫자용 색. */
+export const ramp = (t: number) => (Number.isNaN(t) ? '#c9ccd3' : `color-mix(in oklab, #123f7a ${Math.round(t * 100)}%, #a9d3ff)`)
+
+export function useSize<T extends HTMLElement>() {
+  const ref = useRef<T>(null)
+  const [size, set] = useState({ w: 0, h: 0 })
+  useLayoutEffect(() => {
+    const el = ref.current!
+    const read = () => set({ w: el.clientWidth, h: el.clientHeight })
+    read()
+    const ro = new ResizeObserver(read)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  return [ref, size] as const
+}
+
+export function Pick({ label, value, onChange, options, none }: { label: string; value: string; onChange: (v: string) => void; options: (string | [string, string])[]; none?: string }) {
+  return (
+    <label className="field"><span>{label}</span>
+      <select value={value} onChange={e => onChange(e.target.value)}>
+        {none !== undefined && <option value="">{none}</option>}
+        {options.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return <option key={v} value={v}>{t}</option> })}
+      </select>
+    </label>
+  )
+}
+
+export function Seg<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  return (
+    <div className="field" role="group" aria-label={label}><span>{label}</span>
+      <div className="seg">{options.map(([v, t]) => <button key={v} aria-pressed={v === value} onClick={() => onChange(v)}>{t}</button>)}</div>
+    </div>
+  )
+}
+
+/** 끄는 동안에는 숫자만 바꾸고, 잠깐 멈추면 계산에 반영한다. */
+export function Slide({ label, value, min, max, step = 1, onChange, help, show = String, log }: { label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void; help?: ReactNode; show?: (v: number) => string; log?: boolean }) {
+  const [v, set] = useState(value)
+  const t = useRef(0)
+  useEffect(() => set(value), [value])
+  const to = (x: number) => (log ? +(10 ** x).toPrecision(2) : x)
+  return (
+    <label className="field slide"><span>{label}<output>{show(v)}</output></span>
+      <input type="range" min={log ? Math.log10(min) : min} max={log ? Math.log10(max) : max} step={log ? 0.25 : step} value={log ? Math.log10(v) : v}
+        onChange={e => { const x = to(+e.target.value); set(x); clearTimeout(t.current); t.current = window.setTimeout(() => onChange(x), 180) }} />
+      {help && <small>{help}</small>}
+    </label>
+  )
+}
+
+export const useSet = (id: string) => useCallback((p: Settings) => setSettings(id, p), [id])
+export const names = (t: Table, f: (c: Column) => boolean = () => true) => t.cols.filter(f).map(c => c.name)
+export const byName = (t: Table, n?: string) => t.cols.find(c => c.name === n)
+export const nums = (t: Table) => t.cols.filter(c => c.kind === 'num')
+export const cats = (t: Table) => t.cols.filter(c => c.kind === 'cat')
+
+/** 목표를 잘 드러내는 순서로 숫자 열을 늘어놓는다. 처음 여는 그래프의 축을 고를 때 쓴다. */
+export function telling(t: Table): Column[] {
+  const y = target(t)
+  const list = features(t).filter(c => c.kind === 'num')
+  if (!y) return list
+  const score = (c: Column) => {
+    const rows: number[] = []
+    for (let i = 0; i < t.n; i++) if (!Number.isNaN(c.num[i]) && !Number.isNaN(y.num[i])) rows.push(i)
+    const m = rows.reduce((s, i) => s + c.num[i], 0) / rows.length
+    const total = rows.reduce((s, i) => s + (c.num[i] - m) ** 2, 0)
+    if (!total) return 0
+    if (y.kind === 'num') {
+      const my = rows.reduce((s, i) => s + y.num[i], 0) / rows.length
+      const xy = rows.reduce((s, i) => s + (c.num[i] - m) * (y.num[i] - my), 0)
+      const yy = rows.reduce((s, i) => s + (y.num[i] - my) ** 2, 0)
+      return yy ? (xy * xy) / (total * yy) : 0
+    }
+    let between = 0
+    for (let k = 0; k < y.cats.length; k++) {
+      const g = rows.filter(i => y.num[i] === k)
+      if (g.length) between += g.length * (g.reduce((s, i) => s + c.num[i], 0) / g.length - m) ** 2
+    }
+    return between / total
+  }
+  return list.map(c => ({ c, s: score(c) })).sort((a, b) => b.s - a.s).map(x => x.c)
+}
+
+export const Legend = ({ col, on, off }: { col: Column; on?: (k: number | null) => void; off?: number | null }) => (
+  <ul className="legend">{col.cats.map((c, k) => <li key={c} className={off != null && off !== k ? 'off' : ''} onPointerEnter={() => on?.(k)} onPointerLeave={() => on?.(null)}><i style={{ background: paint(k) }} />{c}</li>)}</ul>
+)

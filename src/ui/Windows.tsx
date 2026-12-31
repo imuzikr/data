@@ -1,0 +1,60 @@
+import { Component, type ReactNode } from 'react'
+import { X } from 'lucide-react'
+import { SPEC } from '../engine/widgets'
+import { closeWindow, openWindow, placeWindow, rename, useStore, type Win } from '../store'
+import { VIEWS } from '../widgets'
+import { Art, COLOR } from './icons'
+
+/** 한 창에서 난 오류가 앱 전체를 멈추지 않게 막는다. */
+class Guard extends Component<{ children: ReactNode }, { bad: boolean }> {
+  state = { bad: false }
+  static getDerivedStateFromError() { return { bad: true } }
+  render() { return this.state.bad ? <p className="alert" role="alert">이 창을 그리는 중에 문제가 생겼습니다. 창을 닫고 다시 열거나 되돌리기를 눌러 주세요.</p> : this.props.children }
+}
+
+export function Windows() {
+  const windows = useStore(s => s.windows)
+  // DOM 순서를 고정해야 앞으로 가져올 때 입력 중이던 칸이 유지된다.
+  return <>{[...windows].sort((a, b) => a.id.localeCompare(b.id)).map(w => <Window key={w.id} w={w} z={windows.indexOf(w)} />)}</>
+}
+
+/** 누른 채 움직이는 동안 콜백을 부른다. */
+function drag(e: React.PointerEvent, move: (dx: number, dy: number) => void) {
+  if (e.button) return
+  e.preventDefault()
+  const { clientX, clientY } = e
+  const on = (v: PointerEvent) => move(v.clientX - clientX, v.clientY - clientY)
+  const off = () => { removeEventListener('pointermove', on); removeEventListener('pointerup', off); removeEventListener('pointercancel', off) }
+  addEventListener('pointermove', on)
+  addEventListener('pointerup', off)
+  addEventListener('pointercancel', off)
+}
+
+function Window({ w, z }: { w: Win; z: number }) {
+  const node = useStore(s => s.nodes.find(n => n.id === w.id))
+  const state = useStore(s => s.results[w.id])
+  if (!node) return null
+  const spec = SPEC[node.type]
+  const View = VIEWS[node.type]
+  const front = () => { const l = useStore.getState().windows; if (l[l.length - 1].id !== w.id) openWindow(w.id) }
+  const always = ['file', 'dataset', 'tree', 'knn', 'logistic', 'linear', 'test'].includes(node.type)
+  return (
+    <section className="win" role="dialog" aria-label={node.title || spec.name} onPointerDownCapture={front} onKeyDown={e => { if (e.key === 'Escape') closeWindow(w.id) }}
+      style={{ left: w.x, top: w.y, width: w.w, height: w.h, zIndex: 10 + z, '--c': COLOR[spec.cat] } as React.CSSProperties}>
+      <header onPointerDown={e => {
+        if ((e.target as HTMLElement).closest('input, button')) return
+        const area = document.querySelector('.stage')!.getBoundingClientRect()
+        drag(e, (dx, dy) => placeWindow(w.id, { x: Math.max(80 - w.w, Math.min(area.width - 80, w.x + dx)), y: Math.max(0, Math.min(area.height - 44, w.y + dy)) }))
+      }}>
+        <i><Art type={node.type} size={17} /></i>
+        <input aria-label="위젯 이름" value={node.title ?? spec.name} onChange={e => rename(node.id, e.target.value)} spellCheck={false} />
+        <small>{spec.en}</small>
+        <button onClick={() => closeWindow(w.id)} aria-label="닫기"><X size={18} /></button>
+      </header>
+      {state?.status === 'error' && <p className="alert" role="alert">{state.summary}</p>}
+      {state?.status === 'waiting' && !always && <div className="empty"><Art type={node.type} size={44} /><p>{state.summary}</p><small>{spec.hint}</small></div>}
+      {(always || (state?.view && state.status !== 'error' && state.status !== 'waiting')) && <Guard><View id={node.id} s={node.settings} view={state?.status === 'error' ? undefined : state?.view} /></Guard>}
+      <span className="grip" onPointerDown={e => drag(e, (dx, dy) => placeWindow(w.id, { w: Math.max(300, w.w + dx), h: Math.max(220, w.h + dy) }))} />
+    </section>
+  )
+}
