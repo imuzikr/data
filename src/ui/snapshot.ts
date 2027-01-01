@@ -160,8 +160,13 @@ export async function snapshot(range: Scope, title: string): Promise<Blob> {
   const pics = new Map<string, HTMLImageElement>()
   await Promise.all([
     ...q<HTMLImageElement>(root, '.ball > img').map(i => i.decode().catch(() => undefined)),
-    ...q<SVGElement>(root, '.ball em svg').map(async i => { if (!pics.has(i.outerHTML)) try { pics.set(i.outerHTML, await loaded(`data:image/svg+xml,${encodeURIComponent(i.outerHTML.replaceAll('currentColor', getComputedStyle(i).color))}`)) } catch { /* 아이콘이 없어도 배지의 색은 남는다 */ } }),
+    ...q<SVGElement>(root, '.ball em svg, .tiny svg').map(async i => { if (!pics.has(i.outerHTML)) try { pics.set(i.outerHTML, await loaded(`data:image/svg+xml,${encodeURIComponent(i.outerHTML.replaceAll('currentColor', getComputedStyle(i).color))}`)) } catch { /* 아이콘이 없어도 배지의 색은 남는다 */ } }),
   ])
+  // 메모지의 서식 줄은 그림에 넣지 않는다. 재고 그리는 동안만 감추므로 화면은 깜빡이지 않는다.
+  root.classList.add('plain')
+  try { return draw(root, range, title, pics) } finally { root.classList.remove('plain') }
+}
+function draw(root: Element, range: Scope, title: string, pics: Map<string, HTMLImageElement>): Promise<Blob> {
   const at = ruler()
   const box = range === 'all' ? bounds(root, at) : at.to(root.querySelector('.react-flow')!.getBoundingClientRect())
   const want = range === 'all' ? 2 : 2 * at.zoom
@@ -181,6 +186,7 @@ export async function snapshot(range: Scope, title: string): Promise<Blob> {
   for (const g of q<SVGGElement>(root, '.thread')) thread(c, g)
   for (const n of notes) if (!n.matches('.k-area')) {
     if (!n.matches('.k-title')) plate(c, n, at)
+    if (n.matches('.tiny')) { const i = n.querySelector('svg')!, pic = pics.get(i.outerHTML), b = at.to(i.getBoundingClientRect()); if (pic) c.drawImage(pic, b.x, b.y, b.w, b.h); continue }
     const mark = n.querySelector('em'), reply = n.querySelector('.reply')
     if (mark) {
       const b = at.to(mark.getBoundingClientRect())

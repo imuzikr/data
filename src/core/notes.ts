@@ -14,14 +14,14 @@ export interface Note {
   /** 체크한 줄의 번호 */ checked?: number[]
   /** 붙어 있는 위젯. 위젯을 옮기면 따라간다. */ anchorId?: string
   /** 영역에 묶인 위젯과 메모. 붙은 메모는 위젯을 따라가므로 넣지 않는다. 없으면 옛 파일의 배경 영역이다. */ memberIds?: string[]
-  collapsed?: boolean; head?: Corner
+  /** 영역은 이름표만, 설명과 질문은 작은 아이콘만 남긴다. */ collapsed?: boolean; head?: Corner
 }
 
 interface Spec { name: string; hint: string; color: NoteColor; size: [number, number]; min: [number, number] }
 export const NOTE: Record<NoteKind, Spec> = {
   title: { name: '제목', hint: '큰 글씨', color: 'gray', size: [340, 44], min: [120, 40] },
-  memo: { name: '설명', hint: '색 메모지', color: 'yellow', size: [230, 104], min: [120, 56] },
-  question: { name: '질문', hint: '질문과 답 칸', color: 'blue', size: [260, 136], min: [170, 110] },
+  memo: { name: '설명', hint: '색 메모지', color: 'yellow', size: [250, 132], min: [130, 76] },
+  question: { name: '질문', hint: '질문과 답 칸', color: 'blue', size: [270, 168], min: [170, 140] },
   area: { name: '영역', hint: '묶어서 색칠하기', color: 'green', size: [420, 260], min: [140, 100] },
   stamp: { name: '숫자', hint: '차례로 찍기', color: 'pink', size: [44, 44], min: [20, 20] },
   arrow: { name: '화살표', hint: '끌어서 그리기', color: 'pink', size: [128, 128], min: [28, 28] },
@@ -37,6 +37,7 @@ export const NOTE_KINDS = Object.keys(NOTE) as NoteKind[]
 export const NOTE_COLORS: Record<NoteColor, string> = { yellow: '노랑', pink: '분홍', blue: '파랑', green: '초록', purple: '보라', gray: '회색' }
 /** 숫자와 화살표는 같은 색을 진하게 쓴다. */
 export const MARK_COLORS: Record<NoteColor, string> = { yellow: '주황', pink: '빨강', blue: '파랑', green: '초록', purple: '보라', gray: '검정' }
+export const canFold = (k: NoteKind) => k === 'area' || k === 'memo' || k === 'question'
 export const isMark = (k: NoteKind) => k === 'stamp' || k === 'arrow'
 export const SIZES: Record<Size, string> = { sm: '작게', md: '보통', lg: '크게' }
 export const LISTS: Record<Exclude<List, 'plain'>, string> = { bullet: '글머리 기호', number: '숫자 목록', check: '체크박스' }
@@ -73,7 +74,8 @@ export function readNotes(raw: unknown, nodes: Iterable<string> = []): Note[] {
     }
     if (kind === 'stamp') m.w = m.h = Math.min(STAMP_MAX, m.w)
     if (kind === 'arrow') m.head = ['tl', 'tr', 'bl', 'br'].includes(n.head) ? n.head : 'br'
-    if (kind === 'area') { if (Array.isArray(n.memberIds)) m.memberIds = n.memberIds; if (n.collapsed === true) m.collapsed = true }
+    if (n.collapsed === true && canFold(kind)) m.collapsed = true
+    if (kind === 'area') { if (Array.isArray(n.memberIds)) m.memberIds = n.memberIds }
     else if (kind !== 'arrow' && beads.has(n.anchorId)) m.anchorId = n.anchorId
     out.push(m)
   }

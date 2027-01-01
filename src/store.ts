@@ -252,6 +252,8 @@ export function rewire(id: string, out: string, inp: string) {
 
 /* ── 메모 ────────────────────────────────────────── */
 
+/** 메모를 고친다. 접혀 있으면 먼저 편다. */
+export const openNote = (id: string) => { foldNote(id, false); set({ naming: id }) }
 /** 방금 놓은 메모나 화살표. 캔버스가 골라 두어서 바로 고치는 도구가 뜬다. */
 export const fresh: { id: string | null } = { id: null }
 /** 메모를 더 놓을 수 있는지. 파일에 담을 수 있는 수를 넘으면 알린다. */
@@ -289,11 +291,11 @@ export function addMark(m: Omit<Note, 'id' | 'color'> & { color?: NoteColor }, h
 export const attach = (id: string, to: string | null) => { commit(g => ({ notes: anchor(g.notes, id, to) })); set({ aiming: null }) }
 export const gather = (area: string, ids: string[]) => commit(g => ({ notes: join(g.notes, area, ids) }))
 export const ungroup = (ids: string[]) => commit(g => ({ notes: leave(g.notes, ids) }))
-/** 영역을 접거나 편다. 감춰질 것의 창과 편집기는 닫는다. */
-export function foldArea(id: string, collapsed: boolean) {
+/** 영역이나 메모를 접거나 편다. 감춰질 것의 창과 편집기는 닫는다. */
+export function foldNote(id: string, collapsed: boolean) {
   const { notes } = get(), a = notes.find(n => n.id === id)
-  if (!a) return
-  const gone = new Set(collapsed ? inside(a, notes) : [])
+  if (!a || !!a.collapsed === collapsed) return
+  const gone = new Set(collapsed ? [id, ...inside(a, notes)] : [])
   commit(g => ({ notes: g.notes.map(n => (n.id === id ? { ...n, collapsed: collapsed || undefined } : n)) }))
   set(s => ({ windows: s.windows.filter(w => !gone.has(w.id)), naming: s.naming && gone.has(s.naming) ? null : s.naming }))
 }

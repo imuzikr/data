@@ -68,7 +68,8 @@ export const holds = (a: Rect, b: Rect) => b.x >= a.x && b.y >= a.y && b.x + b.w
 
 /* ── 접은 영역 ───────────────────────────────────── */
 
-export const FOLD = { w: 230, h: 92 }
+export const FOLD = { w: 230, h: 92 }, ICON = 48
+export const shown = (n: Note) => (!n.collapsed ? { w: n.w, h: n.h } : n.kind === 'area' ? FOLD : { w: ICON, h: ICON })
 /** 접은 영역이 감추는 것과, 경계를 넘는 선을 어디에 이어 그릴지 */
 export function folding(notes: Note[], edges: GEdge[]) {
   const into = new Map<string, string>()

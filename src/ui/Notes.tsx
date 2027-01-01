@@ -1,9 +1,9 @@
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Handle, NodeResizer, NodeToolbar, Position, useReactFlow, type Node, type NodeProps } from '@xyflow/react'
-import { AArrowDown, AArrowUp, Bold, BoxSelect, ChevronDown, CircleHelp, Copy, Lightbulb, Link2, Link2Off, List as Bullets, ListChecks, ListOrdered, ListTodo, Minus, Pencil, Plus, StickyNote, Trash2, Type } from 'lucide-react'
+import { AArrowDown, AArrowUp, Bold, BoxSelect, ChevronDown, CircleHelp, Copy, Lightbulb, Link2, Link2Off, List as Bullets, ListChecks, ListOrdered, ListTodo, Minimize2, Minus, Pencil, Plus, StickyNote, Trash2, Type } from 'lucide-react'
 import { LISTS, MARK_COLORS, MAX_TEXT, NOTE, NOTE_COLORS, PICKS, SIZES, STAMP_MAX, STAMP_MIN, isMark, lines, stampStep, progress, recheck, type List, type Note, type NoteColor, type NoteKind, type Pick, type Size } from '../core/notes'
 import { arrowPath, ends, FOLD, folding, inside, spanned, type Point } from '../core/noteLayout'
-import { attach, duplicate, editNote, foldArea, removeItems, toast, useStore } from '../store'
+import { attach, duplicate, editNote, foldNote, openNote, removeItems, toast, useStore } from '../store'
 
 export type NoteNode = Node<Note & Record<string, unknown>, 'note'>
 const PICK_ICON: Record<Pick, typeof Type> = { title: Type, memo: StickyNote, task: ListTodo, question: CircleHelp, area: BoxSelect }
@@ -49,7 +49,7 @@ function Lines({ id, data }: { id: string; data: Note }) {
   )
 }
 
-/** 고른 메모 위에 뜨는 도구. 위 줄은 색과 지우기, 아래 줄은 글자 모양이다. */
+/** 고른 메모 위에 뜨는 도구. 위 줄은 색과 지우기, 아래 줄은 크기와 붙이기다. 설명과 질문의 아래 줄은 메모지 안에 늘 있다. */
 function Bar({ id, data, show, children }: { id: string; data: Note; show: boolean; children?: ReactNode }) {
   const mark = isMark(data.kind), names = mark ? MARK_COLORS : NOTE_COLORS
   return (
@@ -58,17 +58,31 @@ function Bar({ id, data, show, children }: { id: string; data: Note; show: boole
         {(Object.keys(names) as NoteColor[]).map(c => <button key={c} className={`dot c-${c}`} aria-label={`${names[c]}색`} title={names[c]} aria-pressed={c === data.color} onClick={() => { if (c !== data.color) editNote(id, { color: c }) }}><i /></button>)}
         <hr />
         {data.kind === 'arrow' && children}
-        {data.kind !== 'arrow' && <button aria-label="내용 고치기" title="내용 고치기 (두 번 누르기)" onClick={() => useStore.setState({ naming: id })}><Pencil size={16} /></button>}
+        {data.kind !== 'arrow' && <button aria-label="내용 고치기" title="내용 고치기 (두 번 누르기)" onClick={() => openNote(id)}><Pencil size={16} /></button>}
         <button aria-label="복제" title="복제 (Ctrl+D)" onClick={() => duplicate([id], data.collapsed)}><Copy size={16} /></button>
         <button aria-label="제거" title="제거 (Delete)" onClick={() => { removeItems([id], []); toast('제거했어요. 위쪽 되돌리기로 살릴 수 있어요.') }}><Trash2 size={16} /></button>
       </div>
-      {data.kind !== 'area' && data.kind !== 'arrow' && <div>{children}</div>}
+      {children && data.kind !== 'arrow' && <div>{children}</div>}
     </NodeToolbar>
   )
 }
 function Sizer({ data, set, less, more }: { data: Note; set: (s: Size) => void; less: string; more: string }) {
   const at = STEP.indexOf(data.size ?? 'md'), [A, B] = data.kind === 'arrow' ? [Minus, Plus] : [AArrowDown, AArrowUp]
   return <><button aria-label={less} title={less} disabled={at === 0} onClick={() => set(STEP[at - 1])}><A size={18} /></button><button aria-label={more} title={more} disabled={at === 2} onClick={() => set(STEP[at + 1])}><B size={18} /></button></>
+}
+/** 메모지 위쪽에 늘 보이는 서식 줄. 쓰는 중에 눌러도 커서가 글에 남는다. */
+function Strip({ id, data }: { id: string; data: Note }) {
+  const list = data.list ?? 'plain'
+  return (
+    <div className="strip" role="group" aria-label="메모 서식" onMouseDown={e => { if ((e.target as HTMLElement).closest('button')) e.preventDefault() }}>
+      {data.kind === 'memo' && <button aria-label="굵게" title="굵게" aria-pressed={!!data.bold} onClick={() => editNote(id, { bold: !data.bold || undefined })}><Bold size={16} /></button>}
+      <Sizer data={data} set={s => editNote(id, { size: s })} less="글자 작게" more="글자 크게" />
+      {data.kind === 'memo' && (Object.keys(LISTS) as Exclude<List, 'plain'>[]).map(l => { const Icon = LIST_ICON[l]; return <button key={l} aria-label={LISTS[l]} title={`${LISTS[l]}: 한 줄이 한 항목이에요`} aria-pressed={list === l} onClick={() => editNote(id, { list: list === l ? undefined : l })}><Icon size={17} /></button> })}
+      {data.anchorId ? <button aria-label="위젯에서 떼기" title="위젯에서 떼기" onClick={() => attach(id, null)}><Link2Off size={16} /></button>
+        : <button aria-label="위젯에 붙이기" title="위젯에 붙이기: 위젯을 옮길 때 따라가요" onClick={() => useStore.setState({ aiming: id, naming: null })}><Link2 size={16} /></button>}
+      <button className="min" aria-label="아이콘으로 접기" title="작은 아이콘으로 접기" onClick={() => foldNote(id, true)}><Minimize2 size={15} /></button>
+    </div>
+  )
 }
 function Joiner({ id, data }: { id: string; data: Note }) {
   return data.anchorId
@@ -93,6 +107,11 @@ const NoteView = memo(({ id, data, selected, dragging }: NodeProps<NoteNode>) =>
     const now = useStore.getState().notes.find(n => n.id === id)
     if (now?.kind === 'title' && !now.text.trim()) removeItems([id], [])
   }
+  const paper = kind === 'memo' || kind === 'question'
+  if (paper && data.collapsed) {
+    const Icon = kind === 'question' ? CircleHelp : list === 'check' ? ListTodo : StickyNote, first = lines(data.text).find(t => t.trim()) ?? spec.name
+    return <div className={`cnote tiny c-${color} ${selected ? 'sel' : ''}`} role="button" aria-label={`메모 펼치기: ${first}`} title={first} onClick={e => { if (!e.ctrlKey && !e.shiftKey && !e.metaKey && !useStore.getState().aiming) foldNote(id, false) }}><Icon size={25} /></div>
+  }
   return (
     <div className={`cnote k-${kind} c-${color} s-${size} ${data.bold ? 'bold' : ''} ${data.collapsed ? 'shut' : ''} ${selected ? 'sel' : ''} ${edit ? 'edit' : ''}`} style={{ minHeight: sizing ? '100%' : data.collapsed ? FOLD.h : data.h }}
       onPointerDownCapture={e => { part.current = (e.target as HTMLElement).closest('[data-part]')?.getAttribute('data-part') ?? '' }}
@@ -110,16 +129,14 @@ const NoteView = memo(({ id, data, selected, dragging }: NodeProps<NoteNode>) =>
       {selected && !edit && !data.collapsed && <NodeResizer minWidth={spec.min[0]} minHeight={spec.min[1]} maxWidth={5000} maxHeight={5000} lineClassName="size-line" handleClassName="size-dot" onResizeStart={() => setSizing(true)}
         onResizeEnd={(_, r) => { setSizing(false); const p = { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; if (p.x !== data.x || p.y !== data.y || p.w !== data.w || p.h !== data.h) editNote(id, p) }} />}
       <Bar id={id} data={data} show={selected && !edit && !dragging && !sizing}>
-        {kind === 'memo' && <button aria-label="굵게" title="굵게" aria-pressed={!!data.bold} onClick={() => editNote(id, { bold: !data.bold || undefined })}><Bold size={17} /></button>}
-        <Sizer data={data} set={s => editNote(id, { size: s })} less="글자 작게" more="글자 크게" />
-        {kind === 'memo' && (Object.keys(LISTS) as Exclude<List, 'plain'>[]).map(l => { const Icon = LIST_ICON[l]; return <button key={l} aria-label={LISTS[l]} title={`${LISTS[l]}: 한 줄이 한 항목이에요`} aria-pressed={list === l} onClick={() => editNote(id, { list: list === l ? undefined : l })}><Icon size={18} /></button> })}
-        <Joiner id={id} data={data} />
+        {kind === 'title' && <><Sizer data={data} set={s => editNote(id, { size: s })} less="글자 작게" more="글자 크게" /><Joiner id={id} data={data} /></>}
       </Bar>
       {kind === 'area' ? <>
         {(['top', 'right', 'bottom', 'left'] as const).map(s => <b key={s} className={`rim at-${s}`} />)}
         {data.collapsed && <Folded area={data} />}
-        <div className="tab">{!edit && <button className="fold nodrag nopan" aria-label={data.collapsed ? '영역 펼치기' : '영역 접기'} title={data.collapsed ? '펼치기' : '접기'} aria-expanded={!data.collapsed} onClick={() => foldArea(id, !data.collapsed)}><ChevronDown size={17} /></button>}<Text name="영역 이름" value={data.text} hint={EMPTY.area} edit={edit} focus set={text => write({ text: text.replace(/\n/g, ' ') })} /></div>
+        <div className="tab">{!edit && <button className="fold nodrag nopan" aria-label={data.collapsed ? '영역 펼치기' : '영역 접기'} title={data.collapsed ? '펼치기' : '접기'} aria-expanded={!data.collapsed} onClick={() => foldNote(id, !data.collapsed)}><ChevronDown size={17} /></button>}<Text name="영역 이름" value={data.text} hint={EMPTY.area} edit={edit} focus set={text => write({ text: text.replace(/\n/g, ' ') })} /></div>
       </> : <>
+        {paper && <Strip id={id} data={data} />}
         {kind === 'question' && <em aria-hidden="true">?</em>}
         {list !== 'plain' && data.text && !edit ? <Lines id={id} data={data} />
           : <Text name={`${spec.name} 내용`} value={data.text} hint={list === 'check' ? '할 일을 한 줄에 하나씩 쓰세요' : EMPTY[kind]} edit={edit} focus={part.current !== '답' && part.current !== '힌트'}

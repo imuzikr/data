@@ -6,8 +6,8 @@ import {
 import { Hand, Maximize, Minus, MousePointer2, MoveUpRight, Plus, Settings2, StickyNote, Trash2 } from 'lucide-react'
 import { SPEC, emptyHint, pairings } from '../engine/widgets'
 import { isMark, MARK_COLORS, NOTE, PICKS, stampStep, type NoteColor, type Pick } from '../core/notes'
-import { areaOf, arrowPath, carried, FOLD, folding, holds, inside, spanned, tether, type Point, type Rect } from '../core/noteLayout'
-import { addMark, addNote, addWidget, attach, canConnect, connect, duplicate, editNote, fresh, moveNodes, openWindow, removeItems, rename, rewire, toast, useStore } from '../store'
+import { areaOf, arrowPath, carried, folding, holds, inside, shown, spanned, tether, type Point, type Rect } from '../core/noteLayout'
+import { addMark, addNote, addWidget, attach, canConnect, connect, duplicate, editNote, fresh, moveNodes, openNote, openWindow, removeItems, rename, rewire, toast, useStore } from '../store'
 import { COLOR, Tile } from './icons'
 import { NodeMenu, type NodeActs, type NodeMenuAt } from './NodeMenu'
 import NoteView, { MarkView, NotePicks, preset, type NoteNode } from './Notes'
@@ -172,7 +172,7 @@ export function Canvas() {
           const open = n.kind === 'area' && !n.collapsed, arrow = n.kind === 'arrow'
           return {
             ...base(n.id), type: isMark(n.kind) ? 'mark' : 'note', position: { x: n.x, y: n.y }, data: n, initialHeight: n.h,
-            width: n.collapsed ? FOLD.w : n.w, height: n.collapsed ? FOLD.h : open || isMark(n.kind) ? n.h : undefined,
+            width: shown(n).w, height: n.collapsed ? shown(n).h : open || isMark(n.kind) ? n.h : undefined,
             style: open ? BEHIND : arrow ? { pointerEvents: 'none' } : undefined, zIndex: isMark(n.kind) ? 5 : undefined, dragHandle: open ? '.tab, .rim' : arrow ? '.hit' : undefined,
           } as NoteNode
         }),
@@ -330,7 +330,7 @@ export function Canvas() {
   const remove = () => removeItems(nodes.filter(n => n.selected).map(n => n.id), [...picked])
 
   /** 위젯은 창을 열고, 메모는 바로 고친다. */
-  const show = (id: string) => (isNote(id) ? gm.find(n => n.id === id)?.kind !== 'arrow' && useStore.setState({ naming: id }) : openWindow(id))
+  const show = (id: string) => (isNote(id) ? gm.find(n => n.id === id)?.kind !== 'arrow' && openNote(id) : openWindow(id))
 
   return (
     // 오른쪽 버튼으로 끌다가 위젯 위에서 놓아도 브라우저 메뉴가 뜨지 않게 한다.

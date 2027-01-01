@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BoxSelect, ChevronsDownUp, ChevronsUpDown, Copy, CopyPlus, Group, Link2, Link2Off, LogOut, PanelTopOpen, Pencil, Scan, StickyNote, Trash2, Unlink } from 'lucide-react'
-import { NOTE } from '../core/notes'
+import { NOTE, canFold } from '../core/notes'
 import { inside } from '../core/noteLayout'
 import { SPEC } from '../engine/widgets'
-import { attach, duplicate, foldArea, gather, inArea, openWindow, removeItems, toast, ungroup, useStore } from '../store'
+import { attach, duplicate, foldNote, gather, inArea, openNote, openWindow, removeItems, toast, ungroup, useStore } from '../store'
 
 export interface NodeMenuAt { x: number; y: number; ids: string[] }
 /** 놓인 자리와 크기를 알아야 할 수 있는 일. 캔버스가 맡는다. */
@@ -60,9 +60,9 @@ export function NodeMenu({ at, close, acts }: { at: NodeMenuAt; close: () => voi
       {one && item(PanelTopOpen, '열기', '더블클릭', () => openWindow(one.id))}
       {one && item(Pencil, '이름 변경', 'F2', () => useStore.setState({ naming: one.id }))}
       {one && item(StickyNote, '이 위젯에 메모 붙이기', '', () => acts.memo(one.id))}
-      {memo && memo.kind !== 'arrow' && item(Pencil, '내용 고치기', 'F2', () => useStore.setState({ naming: memo.id }))}
+      {memo && memo.kind !== 'arrow' && item(Pencil, '내용 고치기', 'F2', () => openNote(memo.id))}
       {memo && !area && memo.kind !== 'arrow' && (memo.anchorId ? item(Link2Off, '위젯에서 떼기', '', () => attach(memo.id, null)) : item(Link2, '위젯에 붙이기', '', () => useStore.setState({ aiming: memo.id })))}
-      {area && item(area.collapsed ? ChevronsUpDown : ChevronsDownUp, area.collapsed ? '펼치기' : '접기', '', () => foldArea(area.id, !area.collapsed))}
+      {memo && canFold(memo.kind) && item(memo.collapsed ? ChevronsUpDown : ChevronsDownUp, memo.collapsed ? '펼치기' : area ? '접기' : '아이콘으로 접기', '', () => foldNote(memo.id, !memo.collapsed))}
       {free.length > 0 && item(Group, `안의 항목 ${free.length}개 묶기`, '', () => { gather(area!.id, free); toast('이제 영역 이름을 끌면 안의 것도 함께 움직여요.') })}
       {area && !area.collapsed && held.length > 0 && item(Scan, '내용에 맞게 크기 조절', '', () => acts.fit(area.id))}
       {canGroup && item(BoxSelect, '영역으로 묶기', '', () => acts.group(at.ids))}

@@ -10,7 +10,7 @@ describe('작업 파일의 메모', () => {
     expect(readNotes(old.notes)).toEqual([])
   })
   it('저장한 메모는 그대로 돌아온다', () => {
-    const notes = NOTE_KINDS.map((kind, i) => ({ id: `n${i}`, kind, x: i * 10, y: -5, ...(kind === 'stamp' ? { w: 90, h: 90 } : { w: 300, h: 200 }), color: 'pink' as const, text: '한글\n두 줄', ...(kind === 'question' ? { answer: '답', hint: '힌트' } : kind === 'arrow' ? { head: 'tl' as const, size: 'lg' as const } : kind === 'memo' ? { bold: true, list: 'check' as const, checked: [1] } : {}) }))
+    const notes = NOTE_KINDS.map((kind, i) => ({ id: `n${i}`, kind, x: i * 10, y: -5, ...(kind === 'stamp' ? { w: 90, h: 90 } : { w: 300, h: 200 }), color: 'pink' as const, text: '한글\n두 줄', ...(kind === 'question' ? { answer: '답', hint: '힌트' } : kind === 'arrow' ? { head: 'tl' as const, size: 'lg' as const } : kind === 'memo' ? { bold: true, collapsed: true, list: 'check' as const, checked: [1] } : {}) }))
     expect(readNotes(JSON.parse(JSON.stringify(notes)))).toEqual(notes)
   })
   it('망가진 메모는 버리거나 고쳐서 화면을 멈추지 않는다', () => {
