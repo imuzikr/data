@@ -29,7 +29,7 @@ export class Scheduler {
         const up = this.cache.get(l.from)
         const v = up?.outputs[l.out]
         if (v !== undefined) (inputs[l.in] ??= []).push(v)
-        else waiting ||= up?.state.status === 'done' ? '앞 위젯에서 선택한 데이터가 없어요' : '앞 위젯을 기다려요'
+        else waiting ||= up?.state.status === 'done' ? '앞 위젯에서 선택한 데이터가 없어요' : up?.state.status === 'held' || up?.state.status === 'error' ? '앞 위젯을 확인해 주세요' : '앞 위젯을 기다려요'
       }
       const spec = SPEC[node.type]
       const missing = spec.inputs.find(i => !i.optional && !inputs[i.id])
@@ -43,7 +43,7 @@ export class Scheduler {
         if (stale()) return
         try {
           const r = run(node.type, title, node.settings, inputs, this.files)
-          done = { outputs: r.outputs, state: { status: 'done', summary: r.summary, view: r.view, flow: flowOf(r.outputs, spec.outputs) } }
+          done = { outputs: r.outputs, state: { status: r.status ?? 'done', summary: r.summary, view: r.view, flow: flowOf(r.outputs, spec.outputs) } }
         } catch (e) {
           done = { outputs: {}, state: { status: 'error', summary: (e as Error).message } }
         }

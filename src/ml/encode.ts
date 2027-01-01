@@ -59,13 +59,14 @@ export function encode(e: Encoder, t: Table): Float64Array {
   return X
 }
 
-export interface TargetInfo { name: string; kind: 'num' | 'cat'; cats: string[] }
+export interface TargetInfo { name: string; kind: 'num' | 'cat'; cats: string[]; /** 범주마다 학습한 행이 있었는지 */ learned?: boolean[] }
 
 export function needTarget(t: Table): Column {
   const y = target(t)
   if (!y) throw new Error('맞힐 목표가 없습니다. [파일]이나 [열 선택]에서 열 하나를 "목표"로 지정하세요.')
   return y
 }
+export const learnedOf = (cats: string[], y: ArrayLike<number>) => { const s = new Set(Array.from(y)); return cats.map((_, k) => s.has(k)) }
 export const knownRows = (y: Column) => {
   const r: number[] = []
   for (let i = 0; i < y.num.length; i++) if (!Number.isNaN(y.num[i])) r.push(i)

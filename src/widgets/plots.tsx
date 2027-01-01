@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { features, fmt, josa, target, type Column, type Table } from '../core/table'
 import { extent, mean, present, quantile, sd, ticks } from '../core/stats'
 import { STATS, along, density, groupsOf, lines, readDate, summary, type Stat } from '../core/summary'
+import { partly } from '../ml/cover'
+import { CoverNote } from './notice'
 import { pad, roomy } from './charts'
 import { wide } from './Grid'
 import { Check, Pick, Seg, Slide, byName, cats, nums, paint, telling, useSet, useSize, type ViewProps } from './parts'
@@ -380,13 +382,14 @@ export function RocView({ id, s, view }: ViewProps) {
       </div>
       <div className="xs under"><table className="centers"><thead><tr><th>모델</th><th>AUC</th><th>찾아낸 비율</th><th>거짓 경보율</th></tr></thead>
         <tbody>{runs.map((r, i) => { const p = spot(r.curve); return <tr key={i}><th><i style={{ background: paint(i) }} />{r.name}</th><td>{r.auc.toFixed(3)}</td><td>{pct(p[1])} <small>{Math.round(p[1] * view.pos)}/{view.pos}</small></td><td>{pct(p[0])} <small>{Math.round(p[0] * view.neg)}/{view.neg}</small></td></tr> })}</tbody></table></div>
-      <footer><span>확률이 기준 이상이면 "{view.cls}"{josa(view.cls, '이라고', '라고').slice(view.cls.length)} 답할 때의 결과입니다. 왼쪽 위에 가까울수록 좋고, 점선은 찍어서 맞히는 수준이에요.</span></footer>
+      <footer><span>확률이 기준 이상이면 "{view.cls}"{josa(view.cls, '이라고', '라고').slice(view.cls.length)} 답할 때의 결과입니다. 왼쪽 위에 가까울수록 좋고, 점선은 찍어서 맞히는 수준이에요.</span>{view.cover.used < view.cover.total && <span><b>{partly(view.cover).slice(3)}</b>만 평가한 결과입니다.</span>}</footer>
     </div>
   )
 }
 
 export function ImportanceView({ id, s, view }: ViewProps) {
   const set = useSet(id)
+  if (view.held) return <div className="body"><CoverNote id={id} cover={view.cover} held what="데이터" /></div>
   const list: { name: string; drop: number; sd: number }[] = view.list
   const most = Math.max(1e-9, ...list.map(x => x.drop + x.sd)), least = Math.min(0, ...list.map(x => x.drop - x.sd))
   const at = (v: number) => ((v - least) / (most - least)) * 100
@@ -398,10 +401,11 @@ export function ImportanceView({ id, s, view }: ViewProps) {
         {view.names.length > 1 && <Pick label="모델" value={String(view.at)} options={view.names.map((n: string, i: number) => [String(i), n] as [string, string])} onChange={v => set({ run: +v })} />}
         <Slide label="섞어 보는 횟수" value={s.repeats} min={1} max={20} show={x => `${x}번`} onChange={repeats => set({ repeats })} />
       </div>
+      <CoverNote id={id} cover={view.cover} what="데이터" />
       <p className="lead"><b>{view.names[view.at]}</b>의 {score}는 <b>{view.base.toFixed(3)}</b>입니다. 속성 하나를 뒤섞었을 때 이 점수가 얼마나 떨어지는지 쟀어요.</p>
       <ul className="weighs">{list.map(x => <li key={x.name} title={`${x.name}: ${x.drop.toFixed(4)} ± ${x.sd.toFixed(4)}`}><span>{x.name}</span>
         <div><i style={{ left: `${at(Math.min(0, x.drop))}%`, width: `${at(Math.max(0, x.drop)) - at(Math.min(0, x.drop))}%` }} className={x.drop < 0 ? 'neg' : ''} />{x.sd > 0 && <u style={{ left: `${at(x.drop - x.sd)}%`, width: `${at(x.drop + x.sd) - at(x.drop - x.sd)}%` }} />}</div><b>{x.drop.toFixed(3)}</b></li>)}</ul>
-      <p className="note">{useless.length && useless.length < list.length ? <><b>{useless.slice(0, 4).map(x => x.name).join(', ')}{useless.length > 4 ? ` 등 ${useless.length}개` : ''}</b>{josa(useless.length > 4 ? '개' : useless[useless.length - 1].name, '은', '는').slice(-1)} 섞어도 점수가 거의 그대로라서, 이 모델은 별로 쓰지 않는 속성입니다. </> : null}서로 닮은 속성이 여럿이면 하나를 섞어도 다른 것이 대신해서 둘 다 낮게 나올 수 있어요.{view.used < view.total ? ` 행이 많아 ${view.used.toLocaleString()}행으로 쟀습니다.` : ''}</p>
+      <p className="note">{useless.length && useless.length < list.length ? <><b>{useless.slice(0, 4).map(x => x.name).join(', ')}{useless.length > 4 ? ` 등 ${useless.length}개` : ''}</b>{josa(useless.length > 4 ? '개' : useless[useless.length - 1].name, '은', '는').slice(-1)} 섞어도 점수가 거의 그대로라서, 이 모델은 별로 쓰지 않는 속성입니다. </> : null}서로 닮은 속성이 여럿이면 하나를 섞어도 다른 것이 대신해서 둘 다 낮게 나올 수 있어요.{view.used < view.cover.used ? ` 행이 많아 ${view.used.toLocaleString()}행으로 쟀습니다.` : ''}</p>
     </div>
   )
 }

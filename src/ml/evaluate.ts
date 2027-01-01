@@ -1,9 +1,11 @@
 import { takeRows, type Table } from '../core/table'
 import { folds, splitOrder } from '../core/ops'
 import { mean } from '../core/stats'
-import { knownRows, needTarget, type TargetInfo } from './encode'
+import { ColumnError, answersOf, doubtful, nothing, type Columns, type Cover } from './cover'
+import { knownRows, learnedOf, needTarget, type TargetInfo } from './encode'
 import { predict, train, type Learner } from './models'
 
+const KIND = { num: '숫자', cat: '범주', text: '글자' } as const
 export type Scheme = 'cv' | 'loo' | 'split' | 'train' | 'test'
 
 export interface EvalResult {
@@ -11,25 +13,36 @@ export interface EvalResult {
   /** 평가에 쓴 행. actual, predicted와 순서가 같다. */
   data: Table
   actual: Float64Array
-  runs: { name: string; predicted: Float64Array; proba: Float64Array[]; scores: Record<string, number>; /** 범주 하나만 맞는 쪽으로 보았을 때의 점수 */ by?: Record<string, number>[]; error?: string }[]
+  /** 시험에 쓰려던 행 가운데 실제로 채점한 행 */
+  cover: Cover
+  /** 처음 보는 정답이 있어 사용자가 고를 때까지 채점하지 않았다. */
+  held?: boolean
+  runs: { name: string; predicted: Float64Array; proba: Float64Array[]; scores: Record<string, number>; /** 범주 하나만 맞는 쪽으로 보았을 때의 점수 */ by?: Record<string, number>[]; error?: string; columns?: Columns }[]
 }
 
-export function evaluate(learners: Learner[], data: Table, test: Table | undefined, o: { scheme: Scheme; folds: number; trainPct: number; repeats?: number; stratify?: boolean }): EvalResult {
+export function evaluate(learners: Learner[], data: Table, test: Table | undefined, o: { scheme: Scheme; folds: number; trainPct: number; repeats?: number; stratify?: boolean; partial?: string[]; fill?: string[] }): EvalResult {
   const y = needTarget(data)
   const t = takeRows(data, knownRows(y))
   const yt = needTarget(t)
-  const target: TargetInfo = { name: y.name, kind: y.kind as 'num' | 'cat', cats: y.cats }
+  const target: TargetInfo = { name: y.name, kind: y.kind as 'num' | 'cat', cats: y.cats, learned: learnedOf(y.cats, y.num) }
+  let cover: Cover = { total: data.n, used: t.n, blank: data.n - t.n, unseen: [] }
   const all = Array.from({ length: t.n }, (_, i) => i)
   const even = yt.kind === 'cat' && o.stratify !== false ? yt.num : null
   let evalTable = t
   let plan: { fit: number[]; score: number[] }[]
   if (o.scheme === 'test') {
     if (!test) throw new Error('시험 데이터로 평가하려면 두 번째 데이터를 연결하고, 연결선을 눌러 "시험 데이터"로 바꾸세요.')
-    const ty = test.cols.find(c => c.name === y.name && c.kind === y.kind)
+    const ty = test.cols.find(c => c.name === y.name)
     if (!ty) throw new Error(`시험 데이터에 목표 "${y.name}" 열이 없습니다.`)
+    const found = answersOf(target, test)
+    if (!found) throw new Error(`목표 "${y.name}"의 자료형이 다릅니다. 학습 데이터는 ${KIND[y.kind]}, 시험 데이터는 ${KIND[ty.kind]}입니다. [파일]에서 같게 맞춰 주세요.`)
+    cover = found.cover
+    const none = nothing(cover)
+    if (none) throw new Error(none)
+    if (doubtful(cover, o.partial)) return { target, data: takeRows(test, []), actual: new Float64Array(0), cover, held: true, runs: [] }
     // 범주 번호를 학습 데이터 기준으로 맞춘다.
     const aligned = y.kind === 'cat'
-      ? { ...ty, role: 'target' as const, cats: y.cats, num: ty.num.map(v => { const k = Number.isNaN(v) ? -1 : y.cats.indexOf(ty.cats[v]); return k < 0 ? NaN : k }) }
+      ? { ...ty, role: 'target' as const, cats: y.cats, num: found.actual.map(v => (v >= 0 ? v : NaN)) }
       : { ...ty, role: 'target' as const }
     const tt = { ...test, cols: test.cols.map(c => (c === ty ? aligned : c.role === 'target' ? { ...c, role: 'meta' as const } : c)) }
     evalTable = takeRows(tt, knownRows(aligned))
@@ -57,17 +70,17 @@ export function evaluate(learners: Learner[], data: Table, test: Table | undefin
     try {
       let at = 0
       for (const { fit, score } of plan) {
-        const r = predict(train(l, takeRows(t, fit)), takeRows(evalTable, score))
+        const r = predict(train(l, takeRows(t, fit)), takeRows(evalTable, score), o.fill)
         predicted.set(r.value, at)
         r.proba.forEach((v, k) => proba[k].set(v, at))
         at += score.length
       }
       return { name: l.name, predicted, proba, scores: K ? classScores(actual, predicted, proba) : regScores(actual, predicted), by: K ? proba.map((v, k) => oneScores(actual, predicted, v, k)) : undefined }
     } catch (e) {
-      return { name: l.name, predicted, proba, scores: {}, error: (e as Error).message }
+      return { name: l.name, predicted, proba, scores: {}, error: (e as Error).message, columns: e instanceof ColumnError ? e.columns : undefined }
     }
   })
-  return { target, data: scored, actual, runs }
+  return { target, data: scored, actual, cover, runs }
 }
 
 export function confusion(actual: Float64Array, predicted: Float64Array, K: number) {

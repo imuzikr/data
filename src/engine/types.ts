@@ -13,9 +13,10 @@ export interface GNode { id: string; type: string; x: number; y: number; title?:
 export interface GEdge { id: string; from: string; out: string; to: string; in: string }
 export interface Graph { nodes: GNode[]; edges: GEdge[] }
 
-export interface RunResult { outputs: Record<string, Payload | undefined>; view?: any; summary: string }
+export interface RunResult { outputs: Record<string, Payload | undefined>; view?: any; summary: string; /** 적지 않으면 done */ status?: 'held' }
 export interface NodeState {
-  status: 'waiting' | 'running' | 'done' | 'error'
+  /** held: 계산은 했지만 사용자가 확인하고 고를 때까지 결과를 내보내지 않는다. */
+  status: 'waiting' | 'running' | 'done' | 'held' | 'error'
   summary: string
   view?: any
   /** 출력마다 지금 흐르는 양. 아직 내보내지 않은 출력은 없다. */

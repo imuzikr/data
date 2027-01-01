@@ -7,7 +7,8 @@ import { uniqueName } from '../core/names'
 import { shuffled } from '../core/stats'
 import { DATASETS } from '../datasets'
 import { evaluate, classScores, regScores, type EvalResult } from '../ml/evaluate'
-import { actualOf, importance, rocCurve } from '../ml/inspect'
+import { ColumnError, answersOf, doubtful, partly, strangers, unseenRows, type Columns, type Cover } from '../ml/cover'
+import { importance, rocCurve } from '../ml/inspect'
 import { kmeans, silhouetteRows } from '../ml/kmeans'
 import { encode, fitEncoder } from '../ml/encode'
 import { pca } from '../ml/pca'
@@ -198,12 +199,13 @@ export function run(type: string, title: string, s: Settings, inp: Inputs, files
       if (!P || P === e.actual.length) throw new Error(`시험한 행이 모두 "${cats[k]}"이거나 하나도 아니어서 곡선을 그릴 수 없습니다.`)
       const runs = e.runs.map(r => ({ name: r.name, auc: r.by![k].auc, curve: rocCurve(e.actual, r.proba[k], k) }))
       const best = runs.reduce((a, b) => (b.auc > a.auc ? b : a))
-      return { outputs: {}, view: { runs, cats, cls: cats[k], target: e.target.name, pos: P, neg: e.actual.length - P }, summary: `${runs.length > 1 ? '최고 ' : ''}AUC ${best.auc.toFixed(3)}` }
+      return { outputs: {}, view: { runs, cats, cls: cats[k], target: e.target.name, pos: P, neg: e.actual.length - P, cover: e.cover }, summary: `${runs.length > 1 ? '최고 ' : ''}AUC ${best.auc.toFixed(3)}${partly(e.cover)}` }
     }
     case 'importance': {
       const models = unique(inp.model as Model[])
       const at = Math.min(s.run, models.length - 1)
-      const r = importance(models[at], table(), s.repeats)
+      const r = importance(models[at], table(), s.repeats, s.partial)
+      if (r.held) return { status: 'held', outputs: {}, view: { ...r, at, names: models.map(m => m.name), kind: models[at].target.kind, total: table().n }, summary: waitWord(r.cover) }
       const out = plainTable('속성 중요도', [textCol('속성', r.list.map(x => x.name)), numCol('떨어진 점수', r.list.map(x => x.drop)), numCol('표준편차', r.list.map(x => x.sd))])
       return { outputs: { table: out }, view: { ...r, at, names: models.map(m => m.name), kind: models[at].target.kind, total: table().n }, summary: `가장 중요: ${r.list[0]?.name ?? '없음'}` }
     }
@@ -244,15 +246,17 @@ export function run(type: string, title: string, s: Settings, inp: Inputs, files
     case 'test': {
       const r = evaluate(unique(inp.learner as Learner[]), table(), inp.test?.[0] as Table | undefined, s as any)
       const key = r.target.kind === 'cat' ? 'ca' : 'r2'
+      const view = { target: r.target, cover: r.cover, held: !!r.held, filled: [] as string[], runs: r.runs.map(({ name, scores, by, error, columns }) => ({ name, scores, by, error, columns })) }
+      if (r.held) return { status: 'held', outputs: {}, view, summary: waitWord(r.cover) }
       const ok = r.runs.filter(x => !x.error)
-      if (!ok.length) throw new Error(r.runs[0].error)
+      if (!ok.length) {
+        if (r.runs.some(x => x.columns)) return { status: 'held', outputs: {}, view, summary: '학습에 쓴 열을 찾지 못했어요' }
+        throw new Error(r.runs[0].error)
+      }
+      if (s.scheme === 'test') view.filled = (s.fill as string[] | undefined ?? []).filter(n => table().cols.some(c => c.name === n && c.role === 'feature') && !(inp.test![0] as Table).cols.some(c => c.name === n && c.kind === table().cols.find(x => x.name === n)!.kind))
       const best = ok.reduce((a, b) => (b.scores[key] > a.scores[key] ? b : a))
       const score = key === 'ca' ? `정확도 ${(best.scores.ca * 100).toFixed(1)}%` : `R² ${best.scores.r2.toFixed(3)}`
-      return {
-        outputs: { eval: { ...r, runs: ok } },
-        view: { target: r.target, n: r.actual.length, runs: r.runs.map(({ name, scores, by, error }) => ({ name, scores, by, error })) },
-        summary: ok.length > 1 ? `최고 ${score}` : score,
-      }
+      return { outputs: { eval: { ...r, runs: ok } }, view, summary: (ok.length > 1 ? `최고 ${score}` : score) + partly(r.cover) }
     }
     case 'predict': {
       const t = table()
@@ -260,20 +264,32 @@ export function run(type: string, title: string, s: Settings, inp: Inputs, files
       const taken = new Set(t.cols.map(c => c.name))
       const add: Column[] = []
       const preds: { name: string; cats: string[]; cols: string[]; error: Float64Array | null }[] = []
-      const scores: { name: string; kind: string; scores: Record<string, number> | null }[] = []
+      const scores: { name: string; kind: string; scores: Record<string, number> | null; cover?: Cover }[] = []
+      const stopped: { name: string; message: string; columns: Columns }[] = []
+      const filled = new Set<string>(), strange = new Map<string, { col: string; values: string[]; rows: number }>()
       const name = (n: string) => { let k = n; for (let i = 2; taken.has(k); i++) k = `${n} (${i})`; taken.add(k); return k }
       for (const m of models) {
-        const p = predict(m, t)
+        let p: ReturnType<typeof predict>
+        try { p = predict(m, t, s.fill) } catch (e) {
+          if (!(e instanceof ColumnError)) throw e
+          stopped.push({ name: m.name, message: e.message, columns: e.columns })
+          continue
+        }
+        for (const q of m.encoder.parts) if (s.fill?.includes(q.name) && !t.cols.some(c => c.name === q.name && c.kind === q.kind)) filled.add(q.name)
+        for (const x of strangers(m.encoder, t)) strange.set(x.col, x)
         add.push(m.target.kind === 'cat' ? catCol(name(m.name), p.value, m.target.cats, 'meta') : numCol(name(m.name), p.value, 'meta'))
         p.proba.forEach((v, k) => add.push(numCol(name(`${m.name}: ${m.target.cats[k]}`), v, 'meta')))
         const cols = add.slice(-1 - p.proba.length).map(c => c.name)
         // 범주는 정답에 주지 않은 확률(1 − 정답의 확률), 숫자는 예측에서 실제 값을 뺀 값
-        const actual = actualOf(m, t)
-        preds.push({ name: cols[0], cats: m.target.kind === 'cat' ? m.target.cats : [], cols, error: actual && Float64Array.from(actual, (v, i) => (m.target.kind === 'num' ? p.value[i] - v : v >= 0 ? 1 - p.proba[v][i] : NaN)) })
-        scores.push({ name: m.name, kind: m.target.kind, scores: scoreAgainst(m, t, p) })
+        const found = answersOf(m.target, t)
+        preds.push({ name: cols[0], cats: m.target.kind === 'cat' ? m.target.cats : [], cols, error: found && Float64Array.from(found.actual, (v, i) => (m.target.kind === 'num' ? p.value[i] - v : v >= 0 ? 1 - p.proba[v][i] : NaN)) })
+        // 예측은 모든 행에 하고, 채점은 정답을 아는 행으로만 한다. 처음 보는 정답이 있으면 사용자가 고를 때까지 미룬다.
+        scores.push({ name: m.name, kind: m.target.kind, scores: found && found.cover.used && !doubtful(found.cover, s.partial) ? scoreAgainst(m, found.actual, p) : null, cover: found?.cover })
       }
+      const view = { added: add.map(c => c.name), preds, scores, stopped, filled: [...filled], strange: [...strange.values()] }
+      if (!preds.length) return { status: 'held', outputs: {}, view, summary: '학습에 쓴 열을 찾지 못했어요' }
       const out = { ...t, cols: [...t.cols, ...add] }
-      return { outputs: { data: out }, view: { table: out, added: add.map(c => c.name), preds, scores }, summary: `${t.n.toLocaleString()}행 예측` }
+      return { outputs: { data: out }, view: { ...view, table: out }, summary: `${t.n.toLocaleString()}행 예측${stopped.length ? ` · 모델 ${stopped.length}개 멈춤` : ''}` }
     }
     case 'confusion': {
       const e = inp.eval[0] as EvalResult
@@ -290,7 +306,7 @@ export function run(type: string, title: string, s: Settings, inp: Inputs, files
       const wrong = e.actual.length - m.reduce((a, row, k) => a + row[k], 0)
       const out = rows.length ? takeRows(e.data, rows) : undefined
       if (out) out.cols = [...out.cols, catCol(`예측(${r.name})`, rows.map(i => r.predicted[i]), e.target.cats, 'meta')]
-      return { outputs: { selected: out }, view: { matrix: m, cats: e.target.cats, names: e.runs.map(r => r.name), target: e.target.name, picked: rows.length }, summary: rows.length ? `${rows.length}행 선택` : `틀린 예측 ${wrong}개` }
+      return { outputs: { selected: out }, view: { matrix: m, cats: e.target.cats, names: e.runs.map(r => r.name), target: e.target.name, picked: rows.length, cover: e.cover }, summary: rows.length ? `${rows.length}행 선택` : `틀린 예측 ${wrong}개${partly(e.cover)}` }
     }
   }
   throw new Error(`알 수 없는 위젯입니다: ${type}`)
@@ -314,12 +330,11 @@ function slim(m: Model) {
   return m
 }
 
-function scoreAgainst(m: Model, t: Table, p: { value: Float64Array; proba: Float64Array[] }) {
-  const actual = actualOf(m, t)
-  if (!actual) return null
+const waitWord = (c: Cover) => `점수 보류 · 처음 보는 정답 ${unseenRows(c).toLocaleString()}행`
+
+function scoreAgainst(m: Model, actual: Float64Array, p: { value: Float64Array; proba: Float64Array[] }) {
   const rows: number[] = []
   actual.forEach((v, i) => { if (v >= 0 || (m.target.kind === 'num' && !Number.isNaN(v))) rows.push(i) })
-  if (!rows.length) return null
   const pick = (v: Float64Array) => Float64Array.from(rows, i => v[i])
   return m.target.kind === 'cat' ? classScores(pick(actual), pick(p.value), p.proba.map(pick)) : regScores(pick(actual), pick(p.value))
 }

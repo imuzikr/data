@@ -1,7 +1,8 @@
 import { rng } from '../core/stats'
 import { takeRows, type Table } from '../core/table'
 import { bayesProba, fitBayes, type BayesFit } from './bayes'
-import { encode, fitEncoder, knownRows, needTarget, type Encoder, type TargetInfo } from './encode'
+import { needColumns } from './cover'
+import { encode, fitEncoder, learnedOf, knownRows, needTarget, type Encoder, type TargetInfo } from './encode'
 import { fitNeural, forward, room, type NeuralFit, type NeuralSettings } from './neural'
 import { decide, fitSvm, svmProba, type SvmFit, type SvmSettings } from './svm'
 
@@ -61,7 +62,7 @@ export function train(l: Learner, data: Table): Model {
   const encoder = fitEncoder(t, (l.algo === 'knn' && l.scale !== false) || l.algo === 'logistic' || l.algo === 'svm' || l.algo === 'neural')
   const X = encode(encoder, t)
   const p = encoder.names.length
-  const info: TargetInfo = { name: ty.name, kind: ty.kind as 'num' | 'cat', cats: ty.cats }
+  const info: TargetInfo = { name: ty.name, kind: ty.kind as 'num' | 'cat', cats: ty.cats, learned: learnedOf(ty.cats, y) }
   const base = { name: l.name, encoder, target: info, trainedOn: t.n }
   const K = ty.kind === 'cat' ? ty.cats.length : 0
   switch (l.algo) {
@@ -76,7 +77,9 @@ export function train(l: Learner, data: Table): Model {
   }
 }
 
-export function predict(m: Model, t: Table): Prediction {
+/** 학습에 쓴 열이 없으면 멈춘다. fill에 적힌 열은 학습 데이터의 평균이나 가장 흔한 값으로 채운다. */
+export function predict(m: Model, t: Table, fill?: string[]): Prediction {
+  needColumns(m.encoder, t, fill)
   const X = encode(m.encoder, t)
   const p = m.encoder.names.length
   const K = m.target.kind === 'cat' ? m.target.cats.length : 0

@@ -357,6 +357,18 @@ await says('계산 열 만들기', /^새 열 1개/)
 assert.equal(await expr.inputValue(), '[몸무게(g)] / 1000')
 await close()
 
+// 믿을 수 없는 점수와 예측은 멈추고 까닭을 알린다.
+await page.locator('input[type=file]').first().setInputFiles(new URL('./review.dstudio', import.meta.url).pathname)
+await says('혼동 행렬', /앞 위젯을 확인/)
+await says('② 예측값', /열을 찾지 못했어요/)
+await node('① 평가 행 수').dispatchEvent('dblclick')
+await page.locator('.ask', { hasText: '시험 데이터 3행 중 1행의 정답 C는 학습 데이터에 없어요' }).waitFor()
+assert.equal(await page.locator('.win .scores').count(), 0)
+await page.getByRole('button', { name: '나머지 2행만 평가하기' }).click()
+await page.locator('.ask.mild', { hasText: '3행 중 2행만 평가했어요' }).waitFor()
+await says('혼동 행렬', /^틀린 예측 0개 · 3행 중 2행/)
+await close()
+
 // 빈 곳을 누르면 열린 창이 모두 닫힌다. 위젯을 누르거나 빈 곳을 끌 때는 그대로다.
 await page.getByRole('button', { name: '새로' }).click()
 await add('예제 데이터', 60, 380)

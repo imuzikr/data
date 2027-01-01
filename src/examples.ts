@@ -27,10 +27,11 @@ export const EXAMPLES: { name: string; about: string; graph: () => Graph }[] = [
     }),
   },
   {
+    // 나누기 전에 빈칸을 채우면 시험 데이터의 값이 학습에 섞인다. 모델이 학습 데이터로 정한 값으로 스스로 채운다.
     name: '학습용과 시험용 나누기', about: '데이터를 7:3으로 나눠, 처음 보는 데이터도 잘 맞히는지 확인합니다.',
     graph: () => ({
-      nodes: [n('d', 'dataset', 0, 150, { id: 'penguins' }), n('i', 'impute', 190, 150), n('a', 'sampler', 380, 150), n('m1', 'tree', 600, 0), n('m2', 'knn', 600, 300), n('p', 'predict', 820, 150)],
-      edges: [e('d', 'data', 'i'), e('i', 'data', 'a'), e('a', 'sample', 'm1'), e('a', 'sample', 'm2'), e('a', 'rest', 'p'), e('m1', 'model', 'p', 'model'), e('m2', 'model', 'p', 'model')],
+      nodes: [n('d', 'dataset', 0, 150, { id: 'penguins' }), n('a', 'sampler', 210, 150), n('m1', 'tree', 430, 0), n('m2', 'knn', 430, 300), n('p', 'predict', 650, 150)],
+      edges: [e('d', 'data', 'a'), e('a', 'sample', 'm1'), e('a', 'sample', 'm2'), e('a', 'rest', 'p'), e('m1', 'model', 'p', 'model'), e('m2', 'model', 'p', 'model')],
     }),
   },
   {
