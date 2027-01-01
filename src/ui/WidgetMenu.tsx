@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
 import { SPEC, WIDGETS, pairings } from '../engine/widgets'
 import { addWidget, useStore } from '../store'
-import { Art, COLOR } from './icons'
+import { COLOR, Mini } from './icons'
 import { matches } from './Palette'
 
 export function WidgetMenu() {
@@ -38,7 +38,7 @@ function Inner() {
       <ul>
         {list.map((w, i) => (
           <li key={w.type}><button className={i === at ? 'on' : ''} style={{ '--c': COLOR[w.cat] } as React.CSSProperties} onPointerEnter={() => setAt(i)} onClick={() => pick(w.type)}>
-            <i><Art type={w.type} size={18} /></i><span><b>{w.name}</b><small>{w.hint}</small></span></button></li>
+            <Mini type={w.type} size={34} /><span><b>{w.name}</b><small>{w.hint}</small></span></button></li>
         ))}
         {!list.length && <li className="none">맞는 위젯이 없어요.</li>}
       </ul>

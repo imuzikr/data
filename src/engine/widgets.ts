@@ -1,14 +1,13 @@
 import { josa } from '../core/table'
 import type { Port, Settings, Signal } from './types'
 
-export type Category = 'data' | 'transform' | 'visual' | 'model' | 'eval' | 'unsup'
+export type Category = 'data' | 'transform' | 'visual' | 'model' | 'eval'
 export const CATEGORIES: { id: Category; name: string }[] = [
   { id: 'data', name: '데이터' },
   { id: 'transform', name: '변환' },
   { id: 'visual', name: '시각화' },
   { id: 'model', name: '모델' },
   { id: 'eval', name: '평가' },
-  { id: 'unsup', name: '비지도 학습' },
 ]
 
 export interface WidgetSpec {
@@ -27,6 +26,12 @@ export interface WidgetSpec {
 const data = (id = 'data', label = '데이터', more: Partial<Port> = {}): Port => ({ id, label, type: 'data', ...more })
 const learnerOut: Port[] = [{ id: 'learner', label: '학습기', type: 'learner' }, { id: 'model', label: '학습된 모델', type: 'model' }]
 const picked = data('selected', '선택한 데이터')
+
+/** 내보낼 것이 아직 없을 때 연결선에 적는, 사용자가 할 일. */
+export function emptyHint(type: string, out: string) {
+  if (out === 'selected') return type === 'scatter' ? '점을 골라 주세요' : type === 'confusion' ? '칸을 골라 주세요' : '행을 골라 주세요'
+  return out === 'model' ? '데이터를 이어 주세요' : '아직 비어 있어요'
+}
 
 export const WIDGETS: WidgetSpec[] = [
   { type: 'file', name: '파일', en: 'File', cat: 'data', hint: '내 컴퓨터의 CSV, 엑셀 파일을 엽니다.', inputs: [], outputs: [data()], defaults: { over: {} }, size: [520, 460] },
@@ -50,6 +55,7 @@ export const WIDGETS: WidgetSpec[] = [
   { type: 'knn', name: 'k-최근접 이웃', en: 'kNN', cat: 'model', hint: '가장 가까운 이웃들을 보고 맞힙니다.', inputs: [data('data', '데이터', { optional: true })], outputs: learnerOut, defaults: { k: 5, metric: 'euclidean', weights: 'uniform', scale: true }, size: [390, 440] },
   { type: 'logistic', name: '로지스틱 회귀', en: 'Logistic Regression', cat: 'model', hint: '범주에 속할 확률을 계산합니다.', inputs: [data('data', '데이터', { optional: true })], outputs: learnerOut, defaults: { C: 1 }, size: [460, 440] },
   { type: 'linear', name: '선형 회귀', en: 'Linear Regression', cat: 'model', hint: '직선 관계로 숫자를 예측합니다.', inputs: [data('data', '데이터', { optional: true })], outputs: learnerOut, defaults: { alpha: 0, reg: '' }, size: [460, 440] },
+  { type: 'kmeans', name: 'k-평균 군집화', en: 'k-Means', cat: 'model', hint: '정답 없이 비슷한 행끼리 묶습니다.', inputs: [data()], outputs: [data('data', '묶인 데이터'), data('centers', '묶음의 중심')], defaults: { auto: false, k: 3, from: 2, to: 8, init: 'plus', runs: 10, iters: 300, scale: true }, size: [520, 600] },
 
   {
     type: 'test', name: '모델 평가', en: 'Test and Score', cat: 'eval', hint: '여러 모델의 실력을 같은 시험으로 비교합니다.',
@@ -62,7 +68,6 @@ export const WIDGETS: WidgetSpec[] = [
   },
   { type: 'confusion', name: '혼동 행렬', en: 'Confusion Matrix', cat: 'eval', hint: '무엇을 무엇으로 헷갈렸는지 봅니다.', inputs: [{ id: 'eval', label: '평가 결과', type: 'eval' }], outputs: [picked], defaults: { run: 0, cells: [] }, size: [540, 530] },
 
-  { type: 'kmeans', name: 'k-평균 군집화', en: 'k-Means', cat: 'unsup', hint: '정답 없이 비슷한 행끼리 묶습니다.', inputs: [data()], outputs: [data('data', '묶음이 붙은 데이터'), data('centers', '묶음의 중심')], defaults: { auto: false, k: 3, from: 2, to: 8, init: 'plus', runs: 10, iters: 300, scale: true }, size: [520, 600] },
 ]
 
 export const SPEC = Object.fromEntries(WIDGETS.map(w => [w.type, w]))

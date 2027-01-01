@@ -3,7 +3,7 @@ import { X } from 'lucide-react'
 import { SPEC } from '../engine/widgets'
 import { closeWindow, openWindow, placeWindow, rename, useStore, type Win } from '../store'
 import { VIEWS } from '../widgets'
-import { Art, COLOR } from './icons'
+import { COLOR, Mini, Tile } from './icons'
 
 /** 한 창에서 난 오류가 앱 전체를 멈추지 않게 막는다. */
 class Guard extends Component<{ children: ReactNode }, { bad: boolean }> {
@@ -46,13 +46,13 @@ function Window({ w, z }: { w: Win; z: number }) {
         const area = document.querySelector('.stage')!.getBoundingClientRect()
         drag(e, (dx, dy) => placeWindow(w.id, { x: Math.max(80 - w.w, Math.min(area.width - 80, w.x + dx)), y: Math.max(0, Math.min(area.height - 44, w.y + dy)) }))
       }}>
-        <i><Art type={node.type} size={17} /></i>
+        <Mini type={node.type} size={28} />
         <input aria-label="위젯 이름" value={node.title ?? spec.name} onChange={e => rename(node.id, e.target.value)} spellCheck={false} />
         <small>{spec.en}</small>
         <button onClick={() => closeWindow(w.id)} aria-label="닫기"><X size={18} /></button>
       </header>
       {state?.status === 'error' && <p className="alert" role="alert">{state.summary}</p>}
-      {state?.status === 'waiting' && !always && <div className="empty"><Art type={node.type} size={44} /><p>{state.summary}</p><small>{spec.hint}</small></div>}
+      {state?.status === 'waiting' && !always && <div className="empty"><Tile type={node.type} ready={false} /><p>{state.summary}</p><small>{spec.hint}</small></div>}
       {(always || (state?.view && state.status !== 'error' && state.status !== 'waiting')) && <Guard><View id={node.id} s={node.settings} view={state?.status === 'error' ? undefined : state?.view} /></Guard>}
       <span className="grip" onPointerDown={e => drag(e, (dx, dy) => placeWindow(w.id, { w: Math.max(300, w.w + dx), h: Math.max(220, w.h + dy) }))} />
     </section>

@@ -4,7 +4,7 @@ import { ChevronDown, Search, Shapes, X } from 'lucide-react'
 import { CATEGORIES, WIDGETS, type WidgetSpec } from '../engine/widgets'
 import { addWidget, useStore } from '../store'
 import { loadFolded, saveFolded } from '../storage'
-import { Art, COLOR } from './icons'
+import { COLOR, Tile } from './icons'
 
 export const matches = (w: WidgetSpec, q: string) => `${w.name} ${w.en} ${w.hint}`.toLowerCase().replaceAll(' ', '').includes(q.trim().toLowerCase().replaceAll(' ', ''))
 
@@ -47,8 +47,8 @@ export function Palette() {
                 {shown && <div>
                   {items.map(w => (
                     <button key={w.type} draggable onClick={() => add(w.type)} onPointerEnter={() => setTip(w)} onFocus={() => setTip(w)}
-                      onDragStart={e => { e.dataTransfer.setData('application/x-dstudio', w.type); e.dataTransfer.effectAllowed = 'copy'; const b = e.currentTarget.querySelector('i')!; e.dataTransfer.setDragImage(b, 21, 21) }}>
-                      <i><Art type={w.type} size={22} /></i>{w.name}
+                      onDragStart={e => { e.dataTransfer.setData('application/x-dstudio', w.type); e.dataTransfer.effectAllowed = 'copy'; const b = e.currentTarget.querySelector('img')!; e.dataTransfer.setDragImage(b, 22, 22) }}>
+                      <Tile type={w.type} size={44} flat />{w.name}
                     </button>
                   ))}
                 </div>}

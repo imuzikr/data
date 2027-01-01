@@ -18,6 +18,8 @@ export interface NodeState {
   status: 'waiting' | 'running' | 'done' | 'error'
   summary: string
   view?: any
+  /** 출력마다 지금 흐르는 양. 아직 내보내지 않은 출력은 없다. */
+  flow?: Record<string, string>
 }
 
 export type ToWorker =

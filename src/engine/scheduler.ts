@@ -1,5 +1,8 @@
 import { run, type Files, type Inputs } from './run'
-import type { Graph, GNode, NodeState, Payload } from './types'
+import type { Table } from '../core/table'
+import type { EvalResult } from '../ml/evaluate'
+import type { Model } from '../ml/models'
+import type { Graph, GNode, NodeState, Payload, Port } from './types'
 import { SPEC } from './widgets'
 
 interface Cached { sig: string; outputs: Record<string, Payload | undefined>; state: NodeState }
@@ -40,7 +43,7 @@ export class Scheduler {
         if (stale()) return
         try {
           const r = run(node.type, title, node.settings, inputs, this.files)
-          done = { outputs: r.outputs, state: { status: 'done', summary: r.summary, view: r.view } }
+          done = { outputs: r.outputs, state: { status: 'done', summary: r.summary, view: r.view, flow: flowOf(r.outputs, spec.outputs) } }
         } catch (e) {
           done = { outputs: {}, state: { status: 'error', summary: (e as Error).message } }
         }
@@ -56,6 +59,19 @@ export class Scheduler {
     const file = node.settings.fileId ? this.files.has(node.settings.fileId) : ''
     return { title, sig: hash(JSON.stringify([node.id, node.type, SPEC[node.type].cat === 'model' ? title : '', node.settings, file, ups])) }
   }
+}
+
+/** 연결선에 적을 양. */
+function flowOf(out: Record<string, Payload | undefined>, ports: Port[]) {
+  const flow: Record<string, string> = {}
+  for (const { id, type } of ports) {
+    const v = out[id]
+    if (v === undefined) continue
+    flow[id] = type === 'data' ? `${(v as Table).n.toLocaleString()}행`
+      : type === 'eval' ? `모델 ${(v as EvalResult).runs.length}개`
+      : type === 'model' ? `${(v as Model).trainedOn.toLocaleString()}행으로 배움` : '배우기 전'
+  }
+  return flow
 }
 
 function order(g: Graph): GNode[] {

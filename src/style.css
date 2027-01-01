@@ -47,8 +47,8 @@ main { flex: 1; display: flex; min-height: 0; }
 .shelf section > div { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; }
 .shelf section > div button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 7px 1px 6px; border-radius: 13px; font-size: 13px; line-height: 1.22; font-weight: 520; word-break: keep-all; cursor: grab; }
 .shelf section > div button:hover { background: #fff; box-shadow: 0 2px 10px #1f254714; }
-.shelf i { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: var(--c); color: #fff; transition: transform .16s; }
-.shelf section > div button:hover i { transform: scale(1.08); }
+.shelf .ds-widget { transition: transform .16s; }
+.shelf section > div button:hover .ds-widget { transform: translateY(-2px) scale(1.05); }
 .tip { margin: 0; padding: 12px 18px; min-height: 88px; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--soft); word-break: keep-all; }
 .tip b { color: var(--ink); } .none { padding: 14px; color: var(--soft); }
 
@@ -60,20 +60,18 @@ main { flex: 1; display: flex; min-height: 0; }
 .react-flow__selection { border: 1.5px solid #2e86de; border-radius: 6px; background: #2e86de1a; }
 /* 고른 뒤 위젯 위에 덮이는 상자를 통과시켜, 고른 위젯도 바로 끌고 잇고 두 번 누를 수 있게 한다. */
 .react-flow__nodesselection-rect { pointer-events: none; border: 0; background: none; outline: none; }
-.react-flow__node:focus-visible { outline: none; } .react-flow__node:focus-visible .ball { box-shadow: 0 0 0 5px #fff, 0 0 0 8px #2e86de; }
+.react-flow__node:focus-visible { outline: none; } .react-flow__node:focus-visible .ball > img.ds-widget { outline: 3px solid #2e86de; outline-offset: 3px; }
 .bead { width: 120px; text-align: center; transition: opacity .15s; }
-.ball { position: relative; width: 64px; height: 64px; margin: 0 auto 7px; border-radius: 50%; transition: box-shadow .16s, transform .16s; }
-.ball > span { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; background: var(--c); color: #fff; box-shadow: inset 0 -5px 0 #0000001a, 0 5px 14px color-mix(in srgb, var(--c) 32%, transparent); transition: background .25s, color .25s; }
+.ball { position: relative; width: 64px; height: 64px; margin: 0 auto 8px; border-radius: 25%; transition: transform .16s; }
 .bead:hover .ball { transform: translateY(-1px); }
-.bead.waiting .ball > span, .bead.error .ball > span { background: #fff; color: var(--c); box-shadow: inset 0 0 0 2.5px color-mix(in srgb, var(--c) 55%, #fff); }
 .bead.sel { isolation: isolate; }
-.bead.sel::before { content: ''; position: absolute; z-index: -1; inset: -13px -16px -10px; border-radius: 20px; background: #2e86de24; border: 2.5px solid #2e86de; box-shadow: 0 6px 20px #2e86de38; }
-.bead.sel .ball { box-shadow: 0 0 0 4px #fff; } .bead.sel strong { color: #17599c; }
+.bead.sel::before { content: ''; position: absolute; z-index: -1; inset: -14px -14px -9px; border-radius: 22px; background: #3448a51c; }
+.ball > img.ds-widget { --ds-ring: #3448a5; } .ball.is-selected > img.ds-widget { outline-width: 3px; } .bead.sel strong { color: #2c3d90; }
 .bead strong { display: block; font-weight: 640; font-size: 14.5px; line-height: 1.3; word-break: keep-all; overflow-wrap: anywhere; }
 .bead small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 2px auto 0; width: max-content; max-width: 136px; margin-inline: -8px; width: 136px; font-size: 12.5px; line-height: 1.35; color: var(--soft); word-break: keep-all; }
 .bead.error small { color: #c2301f; }
 .ball em { position: absolute; right: -3px; top: -3px; width: 22px; height: 22px; border-radius: 50%; background: #d93a27; color: #fff; font: 800 14px/22px sans-serif; border: 2px solid #fff; box-sizing: content-box; z-index: 2; }
-.bead.running .ball::after { content: ''; position: absolute; inset: -7px; border-radius: 50%; border: 3px solid transparent; border-top-color: var(--c); border-right-color: var(--c); animation: spin .8s linear infinite; }
+.bead.running .ball::after { content: ''; position: absolute; right: -7px; top: -7px; width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 3.5px solid color-mix(in srgb, var(--c) 25%, #fff); border-top-color: var(--c); box-shadow: 0 0 0 2px #fff; animation: spin .8s linear infinite; z-index: 2; }
 .bead.dim { opacity: .28; }
 .bead.ok .ball { box-shadow: 0 0 0 4px #fff, 0 0 0 8px color-mix(in srgb, var(--c) 45%, #fff); animation: pulse 1s ease-in-out infinite alternate; }
 @keyframes spin { to { transform: rotate(1turn); } }
@@ -84,14 +82,19 @@ main { flex: 1; display: flex; min-height: 0; }
 .react-flow__handle-left::after { right: 11px; border-radius: 12px 0 0 12px; transform-origin: right; }
 .react-flow__handle-right::after { left: 11px; border-radius: 0 12px 12px 0; transform-origin: left; }
 .react-flow__handle:hover::after, .react-flow__handle.connectingfrom::after, .bead.ok .react-flow__handle::after { scale: 1.35; background: var(--c); }
-.thread { stroke: #c4c8d2; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 1 9; fill: none; }
-.thread.on { stroke-dasharray: none; }
-.thread.sel, .react-flow__edge:hover .thread { stroke-width: 6.5; }
-.thread.run { stroke-dasharray: 12 8; animation: flow .5s linear infinite; }
-@keyframes flow { to { stroke-dashoffset: -20; } }
+/* 연결선은 관이다. 흐를 것이 없으면 속이 비고, 있으면 꽉 찬다. */
+.thread path { fill: none; stroke-linecap: round; } .thread .pipe { stroke-width: 6; opacity: .36; transition: stroke-width .15s; } .thread.on .pipe { stroke-width: 4.5; opacity: 1; }
+.thread .hollow { stroke: #fff; stroke-width: 2.6; pointer-events: none; transition: stroke-width .15s; }
+.thread .stream { stroke: #fff; stroke-width: 2.2; stroke-dasharray: .1 13; opacity: 0; pointer-events: none; }
+.thread.sel .pipe, .react-flow__edge:hover .pipe { stroke-width: 8; } .thread.sel .hollow, .react-flow__edge:hover .hollow { stroke-width: 4; }
+.thread.sel .stream, .thread.run .stream, .react-flow__edge:hover .stream { opacity: .95; stroke-width: 3.4; animation: flow .7s linear infinite; } .thread.run .pipe { stroke-width: 7; }
+@keyframes flow { to { stroke-dashoffset: -13.1; } }
 .edge { position: absolute; pointer-events: all; z-index: 1; } .edge.open { z-index: 1000; }
-.edge .tag { padding: 1px 9px; border-radius: 20px; background: #fff; border: 1px solid var(--line); font-size: 12px; font-weight: 550; color: var(--soft); white-space: nowrap; }
-.edge .tag:hover, .edge.open .tag { color: var(--ink); border-color: #aab0c0; }
+.cargo { position: relative; display: block; width: 24px; height: 24px; }
+.cargo i { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 8px; background: linear-gradient(#fff, #f3f4f8); color: var(--c); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 70%, #fff), inset 0 -3px 0 color-mix(in srgb, var(--c) 70%, #fff), 0 0 0 2.5px #fff; transition: scale .15s; } .cargo i svg { margin-top: -2px; }
+.cargo.on i { background: linear-gradient(color-mix(in srgb, var(--c) 82%, #fff), var(--c)); color: #fff; box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--c) 72%, #000), 0 0 0 2.5px #fff; } .cargo:hover i, .edge.open .cargo i { scale: 1.16; }
+.cargo span { position: absolute; display: grid; width: max-content; line-height: 1.3; paint-order: stroke; -webkit-text-stroke: 4px #fff; } .cargo:is(.under, .over) span { left: 50%; translate: -50%; text-align: center; } .cargo.under span { top: 27px; } .cargo.over span { bottom: 27px; }
+.cargo:is(.left, .right) span { top: 50%; translate: 0 -50%; } .cargo.right span { left: 30px; text-align: left; } .cargo.left span { right: 30px; text-align: right; } .cargo b { font-size: 12.5px; font-weight: 640; color: var(--ink); } .cargo small { font-size: 12px; font-weight: 500; color: var(--soft); font-variant-numeric: tabular-nums; } .cargo:not(.on) b { color: var(--soft); }
 .pop { position: absolute; top: calc(100% + 7px); left: 50%; translate: -50%; width: max-content; min-width: 168px; padding: 6px; background: #fff; border-radius: 14px; box-shadow: 0 12px 38px #1f254738; }
 .pop.flip { top: auto; bottom: calc(100% + 7px); }
 .pop p { padding: 5px 10px 3px; font-size: 13px; color: var(--soft); }
@@ -109,13 +112,11 @@ main { flex: 1; display: flex; min-height: 0; }
 .menu ul { max-height: 306px; overflow: auto; padding: 0 5px 5px; scrollbar-width: thin; }
 .menu li button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 7px; text-align: left; border-radius: 11px; }
 .menu li button.on { background: var(--shelf); }
-.menu li i { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--c); color: #fff; }
 .menu li b { display: block; font-weight: 620; line-height: 1.3; } .menu li small { display: block; color: var(--soft); font-size: 12.5px; line-height: 1.35; word-break: keep-all; }
 
 /* 위젯 창 */
 .win { position: absolute; display: flex; flex-direction: column; background: #fff; border-radius: 17px; box-shadow: 0 0 0 1px #1f254712, 0 14px 46px #1f254733; overflow: hidden; }
 .win > header { display: flex; align-items: center; gap: 9px; height: 48px; padding: 0 7px 0 12px; flex: none; cursor: move; touch-action: none; background: color-mix(in srgb, var(--c) 11%, #fff); }
-.win > header i { width: 29px; height: 29px; display: grid; place-items: center; border-radius: 50%; background: var(--c); color: #fff; flex: none; }
 .win > header input { border: 0; background: none; font-weight: 680; font-size: 16px; padding: 3px 5px; border-radius: 7px; flex: 0 1 auto; width: auto; field-sizing: content; min-width: 40px; }
 .win > header input:hover, .win > header input:focus { background: #fff; }
 .win > header small { color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -126,7 +127,7 @@ main { flex: 1; display: flex; min-height: 0; }
 .body.flush { padding: 0; gap: 0; overflow: hidden; }
 .body footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 8px 26px 9px 16px; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--soft); word-break: keep-all; }
 footer b { color: var(--ink); } footer > button { color: #17599c; font-weight: 600; }
-.empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 7px; text-align: center; padding: 24px; color: var(--soft); word-break: keep-all; } .empty svg { color: var(--c); opacity: .75; } .empty p { font-size: 16px; font-weight: 600; color: var(--ink); }
+.empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 7px; text-align: center; padding: 24px; color: var(--soft); word-break: keep-all; } .empty p { font-size: 16px; font-weight: 600; color: var(--ink); }
 .alert { padding: 10px 14px; background: #fdecea; color: #a02414; font-size: 14.5px; word-break: keep-all; }
 .scores .alert { border-radius: 10px; margin-top: 8px; }
 .lead { color: var(--soft); font-size: 14px; word-break: keep-all; } .lead b { color: var(--ink); }
@@ -188,7 +189,7 @@ output { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums
   .roles li { grid-template-columns: 1fr auto; } .roles .seg { grid-column: 1 / -1; }
 }
 @media (max-width: 480px) { .project { display: none; } }
-@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; } .bead.running .ball::after { border-color: var(--c); } }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; } }
 
 /* 손질, 상관, 군집 위젯 */
 .stack { display: grid; gap: 11px; } .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .hint { padding: 0 18px 6px; font-size: 13px; color: var(--soft); }
@@ -207,3 +208,4 @@ output { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums
 .centers { border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; width: 100%; } .centers th, .centers td { padding: 7px 10px; border-bottom: 1px solid #eef0f3; text-align: right; white-space: nowrap; } .centers th { font-weight: 620; } .centers th:first-child { text-align: left; } .centers th i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; } .centers small { color: var(--soft); }
 .curve { fill: none; stroke: var(--ink); stroke-width: 2.5; } details summary { cursor: pointer; font-weight: 600; font-size: 14.5px; padding: 4px 0 10px; }
 .controls > .more { align-self: flex-end; }
+.ball > img.ds-widget { position: relative; z-index: 2; pointer-events: none; } .edge.open .cargo span { visibility: hidden; }

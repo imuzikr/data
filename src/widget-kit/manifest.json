@@ -1,0 +1,200 @@
+{
+  "file": {
+    "name": "파일",
+    "category": "데이터",
+    "color": "#EF8E1B",
+    "canvas": "webp/file.webp",
+    "small": "small/file.webp",
+    "waitingCanvas": "waiting/webp/file.webp",
+    "waitingSmall": "waiting/small/file.webp"
+  },
+  "dataset": {
+    "name": "예제 데이터",
+    "category": "데이터",
+    "color": "#EF8E1B",
+    "canvas": "webp/dataset.webp",
+    "small": "small/dataset.webp",
+    "waitingCanvas": "waiting/webp/dataset.webp",
+    "waitingSmall": "waiting/small/dataset.webp"
+  },
+  "table": {
+    "name": "데이터 표",
+    "category": "데이터",
+    "color": "#EF8E1B",
+    "canvas": "webp/table.webp",
+    "small": "small/table.webp",
+    "waitingCanvas": "waiting/webp/table.webp",
+    "waitingSmall": "waiting/small/table.webp"
+  },
+  "save": {
+    "name": "데이터 저장",
+    "category": "데이터",
+    "color": "#EF8E1B",
+    "canvas": "webp/save.webp",
+    "small": "small/save.webp",
+    "waitingCanvas": "waiting/webp/save.webp",
+    "waitingSmall": "waiting/small/save.webp"
+  },
+  "columns": {
+    "name": "열 선택",
+    "category": "변환",
+    "color": "#DD4F78",
+    "canvas": "webp/columns.webp",
+    "small": "small/columns.webp",
+    "waitingCanvas": "waiting/webp/columns.webp",
+    "waitingSmall": "waiting/small/columns.webp"
+  },
+  "rows": {
+    "name": "행 선택",
+    "category": "변환",
+    "color": "#DD4F78",
+    "canvas": "webp/rows.webp",
+    "small": "small/rows.webp",
+    "waitingCanvas": "waiting/webp/rows.webp",
+    "waitingSmall": "waiting/small/rows.webp"
+  },
+  "scatter": {
+    "name": "산점도",
+    "category": "시각화",
+    "color": "#2E86DE",
+    "canvas": "webp/scatter.webp",
+    "small": "small/scatter.webp",
+    "waitingCanvas": "waiting/webp/scatter.webp",
+    "waitingSmall": "waiting/small/scatter.webp"
+  },
+  "dist": {
+    "name": "분포",
+    "category": "시각화",
+    "color": "#2E86DE",
+    "canvas": "webp/dist.webp",
+    "small": "small/dist.webp",
+    "waitingCanvas": "waiting/webp/dist.webp",
+    "waitingSmall": "waiting/small/dist.webp"
+  },
+  "box": {
+    "name": "상자 그림",
+    "category": "시각화",
+    "color": "#2E86DE",
+    "canvas": "webp/box.webp",
+    "small": "small/box.webp",
+    "waitingCanvas": "waiting/webp/box.webp",
+    "waitingSmall": "waiting/small/box.webp"
+  },
+  "treeview": {
+    "name": "트리 보기",
+    "category": "시각화",
+    "color": "#2E86DE",
+    "canvas": "webp/treeview.webp",
+    "small": "small/treeview.webp",
+    "waitingCanvas": "waiting/webp/treeview.webp",
+    "waitingSmall": "waiting/small/treeview.webp"
+  },
+  "tree": {
+    "name": "결정 트리",
+    "category": "모델",
+    "color": "#7A5BD0",
+    "canvas": "webp/tree.webp",
+    "small": "small/tree.webp",
+    "waitingCanvas": "waiting/webp/tree.webp",
+    "waitingSmall": "waiting/small/tree.webp"
+  },
+  "knn": {
+    "name": "k-최근접 이웃",
+    "category": "모델",
+    "color": "#7A5BD0",
+    "canvas": "webp/knn.webp",
+    "small": "small/knn.webp",
+    "waitingCanvas": "waiting/webp/knn.webp",
+    "waitingSmall": "waiting/small/knn.webp"
+  },
+  "logistic": {
+    "name": "로지스틱 회귀",
+    "category": "모델",
+    "color": "#7A5BD0",
+    "canvas": "webp/logistic.webp",
+    "small": "small/logistic.webp",
+    "waitingCanvas": "waiting/webp/logistic.webp",
+    "waitingSmall": "waiting/small/logistic.webp"
+  },
+  "linear": {
+    "name": "선형 회귀",
+    "category": "모델",
+    "color": "#7A5BD0",
+    "canvas": "webp/linear.webp",
+    "small": "small/linear.webp",
+    "waitingCanvas": "waiting/webp/linear.webp",
+    "waitingSmall": "waiting/small/linear.webp"
+  },
+  "test": {
+    "name": "모델 평가",
+    "category": "평가",
+    "color": "#1F9A7C",
+    "canvas": "webp/test.webp",
+    "small": "small/test.webp",
+    "waitingCanvas": "waiting/webp/test.webp",
+    "waitingSmall": "waiting/small/test.webp"
+  },
+  "predict": {
+    "name": "예측",
+    "category": "평가",
+    "color": "#1F9A7C",
+    "canvas": "webp/predict.webp",
+    "small": "small/predict.webp",
+    "waitingCanvas": "waiting/webp/predict.webp",
+    "waitingSmall": "waiting/small/predict.webp"
+  },
+  "confusion": {
+    "name": "혼동 행렬",
+    "category": "평가",
+    "color": "#1F9A7C",
+    "canvas": "webp/confusion.webp",
+    "small": "small/confusion.webp",
+    "waitingCanvas": "waiting/webp/confusion.webp",
+    "waitingSmall": "waiting/small/confusion.webp"
+  },
+  "sampler": {
+    "name": "데이터 샘플러",
+    "category": "변환",
+    "color": "#DD4F78",
+    "canvas": "webp/sampler.webp",
+    "small": "small/sampler.webp",
+    "waitingCanvas": "waiting/webp/sampler.webp",
+    "waitingSmall": "waiting/small/sampler.webp"
+  },
+  "merge": {
+    "name": "데이터 합치기",
+    "category": "변환",
+    "color": "#DD4F78",
+    "canvas": "webp/merge.webp",
+    "small": "small/merge.webp",
+    "waitingCanvas": "waiting/webp/merge.webp",
+    "waitingSmall": "waiting/small/merge.webp"
+  },
+  "impute": {
+    "name": "결측치 처리",
+    "category": "변환",
+    "color": "#DD4F78",
+    "canvas": "webp/impute.webp",
+    "small": "small/impute.webp",
+    "waitingCanvas": "waiting/webp/impute.webp",
+    "waitingSmall": "waiting/small/impute.webp"
+  },
+  "correlation": {
+    "name": "상관관계",
+    "category": "시각화",
+    "color": "#2E86DE",
+    "canvas": "webp/correlation.webp",
+    "small": "small/correlation.webp",
+    "waitingCanvas": "waiting/webp/correlation.webp",
+    "waitingSmall": "waiting/small/correlation.webp"
+  },
+  "kmeans": {
+    "name": "k-평균 군집화",
+    "category": "모델",
+    "color": "#7A5BD0",
+    "canvas": "webp/kmeans.webp",
+    "small": "small/kmeans.webp",
+    "waitingCanvas": "waiting/webp/kmeans.webp",
+    "waitingSmall": "waiting/small/kmeans.webp"
+  }
+}

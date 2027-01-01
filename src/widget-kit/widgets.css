@@ -1,0 +1,47 @@
+/* 데이터 스튜디오 | 기존 앱 스타일 다음에 불러오세요. */
+img.ds-widget {
+  --ds-size: 64px;
+  --ds-shadow: drop-shadow(0 3px 3px rgba(31, 37, 71, .18));
+  --ds-lift: drop-shadow(0 7px 6px rgba(31, 37, 71, .32));
+  display: block;
+  width: var(--ds-size);
+  height: var(--ds-size);
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 25%;
+  box-shadow: none;
+  object-fit: contain;
+  filter: var(--ds-shadow);
+  user-select: none;
+  transition: filter 130ms ease;
+}
+
+/* 이미지 자체 또는 바로 위 .ds-node에 상태를 지정합니다. */
+img.ds-widget.is-selected:not(.ds-widget--small),
+.ds-node:is(.is-selected, [aria-selected="true"], [aria-pressed="true"]) > img.ds-widget:not(.ds-widget--small) {
+  outline: 2px solid var(--ds-ring, #3448a5);
+  outline-offset: 3px;
+}
+img.ds-widget.is-dragging,
+.ds-node.is-dragging > img.ds-widget {
+  filter: var(--ds-lift);
+}
+
+/* 작은 이미지는 어떤 상태에서도 외곽 그림자와 선택 테두리를 표시하지 않습니다. */
+img.ds-widget.ds-widget--small {
+  --ds-size: 24px;
+  --ds-shadow: none;
+  --ds-lift: none;
+  transition: none;
+}
+img.ds-widget.ds-widget--title {
+  --ds-size: 17px;
+}
+@media (prefers-reduced-motion: reduce) {
+  img.ds-widget { transition: none; }
+}
+@media (forced-colors: active) {
+  img.ds-widget { --ds-ring: Highlight; }
+}

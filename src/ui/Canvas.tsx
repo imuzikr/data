@@ -3,14 +3,18 @@ import {
   Background, BackgroundVariant, BaseEdge, EdgeLabelRenderer, Handle, Position, ReactFlow, SelectionMode, getBezierPath, useConnection, useReactFlow,
   type ConnectionLineComponentProps, type Edge, type EdgeProps, type Node, type NodeProps,
 } from '@xyflow/react'
-import { Hand, Maximize, Minus, MousePointer2, Plus, Trash2 } from 'lucide-react'
-import { SPEC, pairings } from '../engine/widgets'
+import { Award, Hand, Maximize, Minus, MousePointer2, Plus, Rows3, Shapes, Sparkles, Trash2 } from 'lucide-react'
+import type { Signal } from '../engine/types'
+import { SPEC, emptyHint, pairings } from '../engine/widgets'
 import { addWidget, canConnect, connect, duplicate, moveNodes, openWindow, removeItems, rewire, useStore } from '../store'
-import { Art, COLOR } from './icons'
+import { COLOR, Tile } from './icons'
+
+/** 연결선을 타고 흐르는 것의 그림. */
+const CARGO: Record<Signal, typeof Rows3> = { data: Rows3, learner: Shapes, model: Sparkles, eval: Award }
 
 type BeadNode = Node<{ type: string; title?: string }, 'bead'>
 
-const Bead = memo(({ id, data, selected }: NodeProps<BeadNode>) => {
+const Bead = memo(({ id, data, selected, dragging }: NodeProps<BeadNode>) => {
   const spec = SPEC[data.type]
   const r = useStore(s => s.results[id])
   // 선을 끄는 동안 이을 수 있는 위젯은 밝히고 나머지는 흐리게 한다.
@@ -22,9 +26,9 @@ const Bead = memo(({ id, data, selected }: NodeProps<BeadNode>) => {
   const status = r?.status ?? 'waiting'
   return (
     <div className={`bead ${status} ${selected ? 'sel' : ''} ${hint}`} style={{ '--c': COLOR[spec.cat] } as React.CSSProperties}>
-      <div className="ball">
+      <div className={`ball ds-node ${selected ? 'is-selected' : ''} ${dragging ? 'is-dragging' : ''}`}>
         {spec.inputs.length > 0 && <Handle type="target" position={Position.Left} aria-label={`${spec.name} 입력`} />}
-        <span><Art type={data.type} size={30} /></span>
+        <Tile type={data.type} ready={status === 'done' || status === 'running'} />
         {spec.outputs.length > 0 && <Handle type="source" position={Position.Right} aria-label={`${spec.name} 출력`} />}
         {status === 'error' && <em aria-label="오류">!</em>}
       </div>
@@ -34,10 +38,24 @@ const Bead = memo(({ id, data, selected }: NodeProps<BeadNode>) => {
   )
 })
 
+const wide = (s: string) => [...s].reduce((w, c) => w + (c > '\u1100' ? 12 : c === ' ' ? 3.5 : 7.5), 0)
+
+/** 이름표를 구슬의 어느 쪽에 적을지 정한다. 선을 덮지 않는 쪽 가운데 위젯과 가장 덜 겹치는 곳을 고른다. */
+function place(x: number, y: number, dy: number, w: number, beads: { x: number; y: number }[]) {
+  const spots = dy < 50 ? [['under', x - w / 2, y + 15], ['over', x - w / 2, y - 48]] as const : [['right', x + 17, y - 17], ['left', x - 17 - w, y - 17]] as const
+  const clash = (l: number, t: number) => beads.reduce((sum, b) => {
+    const hit = (bx: number, by: number, bw: number, bh: number) => Math.max(0, Math.min(l + w, bx + bw) - Math.max(l, bx)) * Math.max(0, Math.min(t + 34, by + bh) - Math.max(t, by))
+    return sum + hit(b.x + 12, b.y, 96, 66) + hit(b.x + 8, b.y + 70, 104, 42)
+  }, 0)
+  return spots.reduce((best, s) => (clash(s[1], s[2]) < clash(best[1], best[2]) ? s : best))[0]
+}
+
 const Thread = memo((p: EdgeProps<Edge<{ from: string; to: string; out: string; in: string }>>) => {
   const d = p.data!
   const open = useStore(s => s.edgeOpen === p.id)
-  const flowing = useStore(s => { const r = s.results[p.source]; return r?.status === 'done' && s.results[p.target]?.status !== 'waiting' })
+  const from = useStore(s => s.results[p.source]?.status ?? 'waiting')
+  const amount = useStore(s => s.results[p.source]?.flow?.[d.out])
+  const full = amount !== undefined && from !== 'error'
   const running = useStore(s => s.results[p.target]?.status === 'running')
   const [path, x, y] = getBezierPath({ ...p, curvature: 0.35 })
   const a = SPEC[d.from], b = SPEC[d.to]
@@ -46,6 +64,12 @@ const Thread = memo((p: EdgeProps<Edge<{ from: string; to: string; out: string; 
   const label = out.type === 'data' && ['test', 'extra'].includes(inp.id) ? inp.label : out.label
   // 데이터가 한 가지뿐인 연결은 이름표를 달지 않아 화면을 깨끗하게 둔다.
   const named = out.type !== 'data' || ['test', 'extra'].includes(inp.id) || a.outputs.filter(o => o.type === 'data').length > 1
+  const note = full ? amount : from === 'done' ? emptyHint(d.from, d.out) : from === 'error' ? '앞 위젯을 확인해 주세요' : from === 'running' ? '계산 중' : '앞 위젯을 기다려요'
+  const Cargo = CARGO[out.type]
+  // 글이 선을 가리지 않도록, 기울어진 선에서는 비어 있는 쪽으로 비켜 적는다.
+  const beads = useStore(s => s.nodes)
+  const side = useMemo(() => place(x, y, Math.abs(p.targetY - p.sourceY), Math.max(wide(label), wide(note)), beads), [x, y, p.targetY, p.sourceY, label, note, beads])
+  const stroke = { stroke: `url(#g${p.id})` }
   const [flip, setFlip] = useState(false)
   const pop = useRef<HTMLDivElement>(null)
   useEffect(() => { if (open && pop.current) setFlip(pop.current.getBoundingClientRect().bottom > innerHeight - 8) }, [open])
@@ -56,10 +80,18 @@ const Thread = memo((p: EdgeProps<Edge<{ from: string; to: string; out: string; 
           <stop offset="0.1" stopColor={COLOR[a.cat]} /><stop offset="0.9" stopColor={COLOR[b.cat]} />
         </linearGradient>
       </defs>
-      <BaseEdge path={path} interactionWidth={26} className={`thread ${flowing ? 'on' : ''} ${running ? 'run' : ''} ${p.selected || open ? 'sel' : ''}`} style={flowing ? { stroke: `url(#g${p.id})` } : undefined} />
+      <g className={`thread ${full ? 'on' : ''} ${running ? 'run' : ''} ${p.selected || open ? 'sel' : ''}`}>
+        <BaseEdge path={path} interactionWidth={26} className="pipe" style={stroke} />
+        <path d={path} className={full ? 'stream' : 'hollow'} />
+      </g>
       <EdgeLabelRenderer>
         <div className={`edge ${open ? 'open' : ''} nodrag nopan`} style={{ transform: `translate(-50%, -50%) translate(${x}px, ${y}px)` }}>
-          {(named || open) && <button className="tag" onClick={() => useStore.setState({ edgeOpen: open ? null : p.id })}>{label}</button>}
+          {(named || open) && (
+            <button className={`cargo ${full ? 'on' : ''} ${side}`} style={{ '--c': COLOR[a.cat] } as React.CSSProperties} aria-expanded={open} aria-label={`${label}, ${note}`} onClick={() => useStore.setState({ edgeOpen: open ? null : p.id })}>
+              <i><Cargo size={13} strokeWidth={2.4} /></i>
+              <span><b>{label}</b><small>{note}</small></span>
+            </button>
+          )}
           {open && (
             <div className={flip ? 'pop flip' : 'pop'} ref={pop}>
               {all.length > 1 && <p>무엇을 보낼까요?</p>}

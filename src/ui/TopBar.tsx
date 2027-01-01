@@ -32,16 +32,16 @@ export function TopBar() {
         <button onClick={redo} disabled={!future.length} aria-label="다시 하기" title="다시 하기 (Ctrl+Shift+Z)"><Redo2 size={19} /></button>
         <i />
         <div className="drop" ref={menu}>
-          <button onClick={() => setOpen(!open)} aria-expanded={open}><BookOpen size={18} /><span>예제</span><ChevronDown size={15} /></button>
+          <button aria-label="예제" onClick={() => setOpen(!open)} aria-expanded={open}><BookOpen size={18} /><span>예제</span><ChevronDown size={15} /></button>
           {open && (
             <ul>
               {EXAMPLES.map((x, i) => <li key={x.name}><button onClick={() => { loadExample(i); setOpen(false) }}><b>{x.name}</b><small>{x.about}</small></button></li>)}
             </ul>
           )}
         </div>
-        <button onClick={newProject} title="빈 캔버스에서 시작"><FilePlus2 size={18} /><span>새로</span></button>
-        <button onClick={() => file.current!.click()} title="저장한 작업 열기"><FolderOpen size={18} /><span>열기</span></button>
-        <button className="main" onClick={() => void saveProject()} title="파일로 저장 (Ctrl+S)"><Save size={18} /><span>저장</span></button>
+        <button aria-label="새로" onClick={newProject} title="빈 캔버스에서 시작"><FilePlus2 size={18} /><span>새로</span></button>
+        <button aria-label="열기" onClick={() => file.current!.click()} title="저장한 작업 열기"><FolderOpen size={18} /><span>열기</span></button>
+        <button aria-label="저장" className="main" onClick={() => void saveProject()} title="파일로 저장 (Ctrl+S)"><Save size={18} /><span>저장</span></button>
         <input ref={file} type="file" accept=".dstudio,.ieum,.json" hidden onChange={e => { const f = e.target.files?.[0]; if (f) void openProject(f); e.target.value = '' }} />
       </nav>
     </header>
