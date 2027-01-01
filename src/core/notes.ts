@@ -37,6 +37,8 @@ export const NOTE_KINDS = Object.keys(NOTE) as NoteKind[]
 export const NOTE_COLORS: Record<NoteColor, string> = { yellow: '노랑', pink: '분홍', blue: '파랑', green: '초록', purple: '보라', gray: '회색' }
 /** 숫자와 화살표는 같은 색을 진하게 쓴다. */
 export const MARK_COLORS: Record<NoteColor, string> = { yellow: '주황', pink: '빨강', blue: '파랑', green: '초록', purple: '보라', gray: '검정' }
+/** 바깥을 누르면 저절로 아이콘이 되는 메모. 할 일과 질문은 위젯을 쓰면서 계속 봐야 하므로 펼쳐 둔다. */
+export const tucks = (n: Note) => n.kind === 'memo' && n.list !== 'check' && !n.collapsed && !!n.text.trim()
 export const canFold = (k: NoteKind) => k === 'area' || k === 'memo' || k === 'question'
 export const isMark = (k: NoteKind) => k === 'stamp' || k === 'arrow'
 export const SIZES: Record<Size, string> = { sm: '작게', md: '보통', lg: '크게' }

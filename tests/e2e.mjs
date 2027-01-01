@@ -524,8 +524,10 @@ await page.getByRole('menuitem', { name: '복제' }).click()
 await note('memo').nth(1).waitFor()
 { const r = await note('memo').last().boundingBox(); await page.mouse.click(r.x + r.width - 14, r.y + r.height - 14) }
 await page.keyboard.press('Delete')
-await note('memo').nth(1).waitFor({ state: 'detached' })
-assert.equal(await note('memo').count(), 1)
+// 다른 메모를 누르면 쓰던 메모는 아이콘으로 접혀 있다.
+await page.locator('.cnote').nth(1).waitFor({ state: 'detached' })
+await page.locator('.cnote.tiny').click()
+await note('memo').waitFor()
 // 질문에는 답을 따로 적는다. 빈 제목은 남지 않는다.
 await addNote('질문', '어떤 모델이 가장 정확한가요?')
 await page.keyboard.press('Escape')
@@ -568,6 +570,36 @@ assert.equal(await page.locator('.cnote').count(), 0)
 await chooser.setInputFiles({ name: 'note.dstudio', mimeType: 'application/json', buffer: file })
 await page.locator('.k-area .txt', { hasText: '모델 비교' }).waitFor()
 assert.equal(await page.locator('.cnote').count(), 3)
+// 쓰거나 고른 설명 메모는 바깥을 누르면 아이콘으로 접힌다. 도구를 쓰거나 옮길 때, 건드리지 않은 메모와 질문은 그대로다.
+{
+  const tiny = page.locator('.cnote.tiny'), blank = async () => { const b = await pane.boundingBox(); await page.mouse.click(b.x + 500, b.y + 20) }, settle = () => page.waitForTimeout(120)
+  await blank(); await settle()
+  assert.equal(await tiny.count(), 0)
+  await note('memo').click()
+  await page.getByRole('button', { name: '초록색' }).click()
+  await page.getByRole('button', { name: '굵게' }).click()
+  const r = await where('memo')
+  await drag({ x: r.x + 60, y: r.y + r.height - 14 }, { x: r.x + 80, y: r.y + r.height - 4 })
+  await settle()
+  assert.equal(await tiny.count(), 0)
+  await blank()
+  await tiny.waitFor()
+  await tiny.click()
+  await note('memo').dblclick()
+  await page.locator('.cnote textarea:focus').waitFor()
+  await page.keyboard.press('End')
+  await page.keyboard.insertText(' 덧붙임')
+  await node('예제 데이터').locator('.ball').click()
+  await tiny.waitFor()
+  // 접힌 것은 되돌리기에 쌓이지 않아서, 한 번 되돌리면 마지막에 쓴 글이 돌아간다.
+  await page.keyboard.press('Control+z')
+  await note('memo').waitFor()
+  assert.equal(await page.getByText('덧붙임').count(), 0)
+  await note('question').click({ position: { x: 20, y: 60 } })
+  await page.keyboard.press('Escape')
+  await blank(); await settle()
+  assert.equal(await note('question').count(), 1)
+}
 
 // 그림으로 저장: 전체는 화면 밖까지, 현재 화면은 보이는 만큼 담고, 네 가장자리에 잘린 것이 없다.
 const picture = async scope => {

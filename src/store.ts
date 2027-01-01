@@ -295,12 +295,14 @@ export const tieId = (note: string) => `tie:${note}`
 export const attach = (id: string, to: string | null) => { if ((get().notes.find(n => n.id === id)?.anchorId ?? null) !== to) commit(g => ({ notes: anchor(g.notes, id, to) })); set({ aiming: null }) }
 export const gather = (area: string, ids: string[]) => commit(g => ({ notes: join(g.notes, area, ids) }))
 export const ungroup = (ids: string[]) => commit(g => ({ notes: leave(g.notes, ids) }))
-/** 영역이나 메모를 접거나 편다. 감춰질 것의 창과 편집기는 닫는다. */
+/** 영역이나 메모를 접거나 편다. 감춰질 것의 창과 편집기는 닫는다. 메모는 읽으려고 수시로 여닫으므로 되돌리기에 쌓지 않는다. */
 export function foldNote(id: string, collapsed: boolean) {
   const { notes } = get(), a = notes.find(n => n.id === id)
   if (!a || !!a.collapsed === collapsed) return
   const gone = new Set(collapsed ? [id, ...inside(a, notes)] : [])
-  commit(g => ({ notes: g.notes.map(n => (n.id === id ? { ...n, collapsed: collapsed || undefined } : n)) }))
+  const turn = (g: Board) => ({ notes: g.notes.map(n => (n.id === id ? { ...n, collapsed: collapsed || undefined } : n)) })
+  if (a.kind === 'area') commit(turn)
+  else { lastKey = ''; apply({ ...board(), ...turn(board()) }) }
   set(s => ({ windows: s.windows.filter(w => !gone.has(w.id)), naming: s.naming && gone.has(s.naming) ? null : s.naming }))
 }
 export const inArea = (id: string) => areaOf(id, get().notes)

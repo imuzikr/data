@@ -5,9 +5,9 @@ import {
 } from '@xyflow/react'
 import { Hand, Maximize, Minus, MousePointer2, MoveUpRight, Plus, Settings2, StickyNote, Trash2 } from 'lucide-react'
 import { SPEC, emptyHint, pairings } from '../engine/widgets'
-import { isMark, MARK_COLORS, NOTE, PICKS, stampStep, type NoteColor, type Pick } from '../core/notes'
+import { isMark, MARK_COLORS, NOTE, PICKS, stampStep, tucks, type NoteColor, type Pick } from '../core/notes'
 import { areaOf, arrowPath, carried, folding, holds, inside, shown, spanned, type Point, type Rect } from '../core/noteLayout'
-import { addMark, addNote, addWidget, attach, canConnect, connect, duplicate, editNote, fresh, moveNodes, openNote, openWindow, removeItems, rename, rewire, tieId, toast, useStore } from '../store'
+import { addMark, addNote, addWidget, attach, canConnect, connect, duplicate, editNote, foldNote, fresh, moveNodes, openNote, openWindow, removeItems, rename, rewire, tieId, toast, useStore } from '../store'
 import { COLOR, Tile } from './icons'
 import { Ties, canTie, type Tied, Many } from './Ties'
 import { NodeMenu, type NodeActs, type NodeMenuAt } from './NodeMenu'
@@ -218,6 +218,13 @@ export function Canvas() {
   const [ctx, setCtx] = useState<NodeMenuAt | null>(null)
   const closeCtx = useCallback(() => setCtx(null), [])
   const [boxing, setBoxing] = useState(false)
+  const leaving = useRef<string | null>(null), editing = useStore(s => s.naming)
+  useEffect(() => {
+    const id = leaving.current
+    if (!id || editing === id || nodes.some(n => n.id === id && n.selected)) return
+    leaving.current = null
+    foldNote(id, true)
+  }, [nodes, editing])
   const press = useRef({ x: 0, y: 0, moved: false, held: false, popup: false, rim: false, timer: 0 })
   /** 고른 위젯 위에서 열면 고른 것 모두에, 아니면 그 위젯 하나에 쓰는 메뉴를 연다. */
   const openCtx = (id: string, x: number, y: number) => {
@@ -352,6 +359,9 @@ export function Canvas() {
         clearTimeout(p.timer)
         const now = useStore.getState()
         Object.assign(p, { x: e.clientX, y: e.clientY, moved: false, held: false, rim: !!(e.target as HTMLElement).closest('.rim'), popup: !!(now.edgeOpen || now.menu || now.naming || now.aiming || ctx) })
+        // 쓰거나 고른 설명 메모는 바깥을 누르면 접는다. 서식 도구, 연결선, 화면 옮기기, 여러 개 고르기는 바깥으로 치지 않는다.
+        const t = e.target as HTMLElement, chosen = nodes.filter(n => n.selected), memo = gm.find(n => n.id === (now.naming ?? (chosen.length === 1 ? chosen[0].id : '')))
+        leaving.current = memo && tucks(memo) && !e.button && !now.aiming && !e.ctrlKey && !e.metaKey && !e.shiftKey && t.closest('.react-flow__pane') && !t.closest('.note-bar, .ties, .edge') && t.closest('.react-flow__node')?.getAttribute('data-id') !== memo.id ? memo.id : null
         // 아이폰은 길게 눌러도 메뉴 이벤트를 보내지 않아 직접 잰다.
         const id = (e.target as HTMLElement).closest('.react-flow__node')?.getAttribute('data-id')
         if (e.pointerType === 'mouse' || !e.isPrimary || !id || (e.target as HTMLElement).closest(TYPING)) return
