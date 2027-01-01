@@ -3,7 +3,7 @@ import {
   Background, BackgroundVariant, BaseEdge, EdgeLabelRenderer, Handle, Position, ReactFlow, SelectionMode, getBezierPath, useConnection, useReactFlow,
   type ConnectionLineComponentProps, type Edge, type EdgeProps, type Node, type NodeProps,
 } from '@xyflow/react'
-import { Hand, Maximize, Minus, MousePointer2, Plus, Trash2 } from 'lucide-react'
+import { Hand, Maximize, Minus, MousePointer2, Plus, Settings2, Trash2 } from 'lucide-react'
 import { SPEC, emptyHint, pairings } from '../engine/widgets'
 import { addWidget, canConnect, connect, duplicate, moveNodes, openWindow, removeItems, rename, rewire, useStore } from '../store'
 import { COLOR, Tile } from './icons'
@@ -48,6 +48,7 @@ const Bead = memo(({ id, data, selected, dragging }: NodeProps<BeadNode>) => {
         <Tile type={data.type} ready={status === 'done' || status === 'running'} />
         {spec.outputs.length > 0 && <Handle type="source" position={Position.Right} aria-label={`${spec.name} 출력`} />}
         {status === 'error' && <em aria-label="오류">!</em>}
+        {status === 'ready' && <em className="set" aria-label="학습기 준비" title="데이터 없이 학습기 설정만 보내고 있어요"><Settings2 size={13} /></em>}
         {status === 'held' && <em className="look" aria-label="확인 필요">!</em>}
       </div>
       {naming ? <NameInput id={id} value={data.title || spec.name} /> : <strong>{data.title || spec.name}</strong>}
@@ -68,7 +69,7 @@ const Thread = memo((p: EdgeProps<Edge<{ from: string; to: string; out: string; 
   const all = pairings(d.from, d.to)
   const out = a.outputs.find(o => o.id === d.out)!, inp = b.inputs.find(i => i.id === d.in)!
   const label = out.type === 'data' && ['test', 'extra'].includes(inp.id) ? inp.label : out.label
-  const note = full ? amount : from === 'done' ? emptyHint(d.from, d.out) : from === 'error' || from === 'held' ? '앞 위젯을 확인해 주세요' : from === 'running' ? '계산 중' : '앞 위젯을 기다려요'
+  const note = full ? amount : from === 'done' || from === 'ready' ? emptyHint(d.from, d.out) : from === 'error' || from === 'held' ? '앞 위젯을 확인해 주세요' : from === 'running' ? '계산 중' : '앞 위젯을 기다려요'
   // 이름은 선을 따라 쓴다. 왼쪽으로 가는 선에서는 거꾸로 뒤집히지 않게 반대 방향의 길을 쓴다.
   const rail = p.targetX >= p.sourceX ? path : getBezierPath({ sourceX: p.targetX, sourceY: p.targetY, sourcePosition: p.targetPosition, targetX: p.sourceX, targetY: p.sourceY, targetPosition: p.sourcePosition, curvature: 0.35 })[0]
   const toggle = () => useStore.setState({ edgeOpen: open ? null : p.id })

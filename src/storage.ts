@@ -8,14 +8,21 @@ const open = () => new Promise<IDBDatabase>((ok, no) => {
   r.onsuccess = () => ok(r.result)
   r.onerror = () => no(r.error)
 })
-async function tx<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T | undefined> {
+/** 먼저 부탁한 것부터 차례로 한다. 지우기가 앞선 저장을 앞지르면 지운 파일이 되살아난다. */
+let line: Promise<unknown> = Promise.resolve()
+const tx = <T,>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T | undefined> => {
+  const r = line.then(() => once(mode, f))
+  line = r
+  return r
+}
+async function once<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T | undefined> {
   try {
     const db = await open()
-    return await new Promise((ok, no) => {
+    return await new Promise<T>((ok, no) => {
       const r = f(db.transaction('files', mode).objectStore('files'))
       r.onsuccess = () => ok(r.result)
       r.onerror = () => no(r.error)
-    })
+    }).finally(() => db.close())
   } catch { return undefined }
 }
 export const putFile = (f: StoredFile) => tx('readwrite', s => s.put(f))
@@ -29,6 +36,13 @@ export const saveLocal = (v: string): boolean => { try { localStorage.setItem(KE
 const FOLDED = 'ieum.folded.v1'
 export const loadFolded = (): string[] => { try { const v = JSON.parse(localStorage.getItem(FOLDED) ?? '[]'); return Array.isArray(v) ? v : [] } catch { return [] } }
 export const saveFolded = (ids: string[]) => { try { localStorage.setItem(FOLDED, JSON.stringify(ids)) } catch { /* 저장이 막혀 있으면 이번 화면에서만 접힌다 */ } }
+
+/** 이 앱이 브라우저에 남긴 것을 모두 지우고, 정말 비었는지 확인한다. */
+export async function clearStored(): Promise<boolean> {
+  try { for (const k of [KEY, FOLDED]) localStorage.removeItem(k) } catch { /* 저장이 막힌 환경에는 남은 것도 없다 */ }
+  await tx('readwrite', s => s.clear())
+  return loadLocal() === null && (await allFiles()).length === 0
+}
 
 /* 미리보기 화면(claude.ai)에서는 브라우저의 내려받기가 막혀 있어 제공되는 기능을 대신 쓴다. */
 const hosted: { use(n: string): Promise<any> } | undefined = (window as any).claude

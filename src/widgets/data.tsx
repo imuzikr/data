@@ -47,8 +47,8 @@ export function FileView({ id, s, view }: ViewProps) {
         onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
         onDrop={e => { e.preventDefault(); setOver(false); take(e.dataTransfer.files[0]) }}>
         <FileUp size={t ? 20 : 34} />
-        <b>{s.fileName ?? '파일을 끌어다 놓거나 눌러서 고르세요'}</b>
-        <small>{t ? '눌러서 다른 파일 열기' : 'CSV, TSV, 엑셀(.xlsx). 파일은 이 기기 밖으로 나가지 않습니다.'}</small>
+        <b>{s.fileName && !s.fileId ? `"${s.fileName}" 파일을 다시 골라 주세요` : s.fileName ?? '파일을 끌어다 놓거나 눌러서 고르세요'}</b>
+        <small>{t ? '눌러서 다른 파일 열기' : s.fileName && !s.fileId ? '분석 과정만 저장된 작업이라 데이터는 들어 있지 않아요.' : 'CSV, TSV, 엑셀(.xlsx). 파일은 이 기기 밖으로 나가지 않습니다.'}</small>
       </button>
       <input ref={input} type="file" accept=".csv,.tsv,.txt,.xlsx" hidden onChange={e => { take(e.target.files?.[0]); e.target.value = '' }} />
       {t && <>

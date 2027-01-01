@@ -4,17 +4,53 @@
  * 다른 위치의 크롬을 쓰려면 CHROME=/경로 를 붙인다.
  */
 import assert from 'node:assert/strict'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome' })
 const page = await (await browser.newContext({ viewport: { width: 1366, height: 768 } })).newPage()
 page.setDefaultTimeout(5000)
 const problems = []
+// 실패하면 그때의 화면과 창, 위젯의 상태를 남긴다.
+process.on('uncaughtException', async e => {
+  console.error(e)
+  try {
+    const dir = process.env.SHOTS ?? 'e2e-failure'
+    mkdirSync(dir, { recursive: true })
+    await page.screenshot({ path: `${dir}/screen.png` })
+    const now = await page.evaluate(() => ({
+      windows: [...document.querySelectorAll('.win')].map(w => w.getAttribute('aria-label')), dialog: document.querySelector('dialog')?.getAttribute('aria-label') ?? null,
+      widgets: [...document.querySelectorAll('.react-flow__node')].map(n => n.innerText.replace(/\n/g, ' | ')), view: document.querySelector('.react-flow__viewport')?.getAttribute('style'),
+    }))
+    writeFileSync(`${dir}/state.json`, JSON.stringify({ error: String(e), problems, ...now }, null, 2))
+    console.error(JSON.stringify(now, null, 2))
+  } finally { process.exit(1) }
+})
 page.on('pageerror', e => problems.push(e.message))
 await page.goto(process.env.URL ?? 'http://localhost:4199')
 
 const node = name => page.locator('.react-flow__node').filter({ has: page.locator('strong', { hasText: new RegExp(`^${name}$`) }) })
 const says = (name, text) => node(name).locator('small', { hasText: text }).waitFor()
+/**
+ * 위젯 창을 연다. 작업을 새로 불러온 직후에는 화면 맞춤이 위젯을 옮겨서, 두 번 누르는 사이에 위젯이 달아날 수 있다.
+ * 위젯이 제자리에 멈춘 것을 본 다음 누르고, 창이 정말 열렸는지 확인한다.
+ */
+const still = name => node(name).locator('.ball').evaluate(el => new Promise(ok => {
+  let was = '', same = 0
+  const look = () => {
+    const r = el.getBoundingClientRect(), now = `${r.x},${r.y},${r.width}`
+    same = now === was ? same + 1 : 0
+    was = now
+    same >= 8 ? ok() : requestAnimationFrame(look)
+  }
+  look()
+}))
+const open = async name => {
+  await node(name).locator('.ball').waitFor()
+  await still(name)
+  await node(name).locator('.ball').dblclick()
+  await page.getByRole('dialog', { name, exact: true }).waitFor()
+}
 const close = () => page.locator('.win header button').last().click()
 const pane = page.locator('.react-flow__pane')
 const add = (name, x, y) => page.locator('.shelf button', { hasText: new RegExp(`^${name}$`) }).dragTo(pane, { targetPosition: { x, y } })
@@ -32,7 +68,7 @@ await says('모델 평가', /^최고 정확도 9\d/)
 await says('혼동 행렬', /틀린 예측/)
 
 // 산점도에서 고른 점이 다음 표로 전달되고, 되돌릴 수 있다.
-await node('산점도').dblclick()
+await open('산점도')
 const plot = await page.locator('.plot').boundingBox()
 await page.mouse.move(plot.x + 58, plot.y + plot.height - 120)
 await page.mouse.down()
@@ -83,7 +119,7 @@ await tree.waitFor()
 // 빈 캔버스에서 직접 만든다. 이을 수 없으면 이유를 알려 준다.
 await page.getByRole('button', { name: '새로' }).click()
 await add('파일', 120, 200)
-await node('파일').dblclick()
+await open('파일')
 const rows = Array.from({ length: 40 }, (_, i) => `학생${i},${150 + i},${i % 2 ? '1반' : '2반'},${40 + i * 0.7 + (i % 3)}`)
 await page.locator('.win input[type=file]').setInputFiles({ name: '반.csv', mimeType: 'text/csv', buffer: Buffer.from(['이름,키,반,몸무게', ...rows].join('\n')) })
 await says('파일', /^40행 · 4열/)
@@ -109,7 +145,7 @@ await says('모델 평가', /^R²/)
 // 나누고 합치고 채우고 묶는 위젯이 창에서 바꾼 설정대로 동작한다.
 await page.getByRole('button', { name: '새로' }).click()
 await add('예제 데이터', 60, 180)
-await node('예제 데이터').dblclick()
+await open('예제 데이터')
 await page.locator('.win .cards button', { hasText: '펭귄' }).click()
 await close()
 await add('결측치 처리', 260, 180)
@@ -118,7 +154,7 @@ await says('결측치 처리', /^빈칸 \d+개 중 \d+개 채움/)
 await add('데이터 샘플러', 460, 180)
 await link('결측치 처리', '데이터 샘플러')
 await says('데이터 샘플러', /^241행 뽑음 · 나머지 103행/)
-await node('데이터 샘플러').dblclick()
+await open('데이터 샘플러')
 assert.equal(await page.locator('.win').getByLabel('항상 같은 결과로 뽑기').isChecked(), false)
 assert.equal(await page.locator('.win').getByLabel(/비율 유지하기/).isChecked(), true)
 await page.locator('.win').getByRole('radio', { name: /개수로 뽑기/ }).click()
@@ -128,7 +164,7 @@ await close()
 await add('k-평균 군집화', 460, 380)
 await link('결측치 처리', 'k-평균 군집화')
 await says('k-평균 군집화', /^3개로 묶음/)
-await node('k-평균 군집화').dblclick()
+await open('k-평균 군집화')
 await page.locator('.win').getByRole('button', { name: '알맞은 수 찾기' }).click()
 await page.locator('.win .kscore li').nth(6).waitFor()
 await close()
@@ -139,7 +175,7 @@ await add('데이터 합치기', 680, 180)
 await link('데이터 샘플러', '데이터 합치기')
 await link('k-평균 군집화', '데이터 합치기')
 await says('데이터 합치기', /^120행/)
-await node('데이터 합치기').dblclick()
+await open('데이터 합치기')
 await page.locator('.win').getByRole('radio', { name: /모든 행 남기기/ }).click()
 await says('데이터 합치기', /^344행/)
 // 같은 위젯에서 아래로 이어 붙이기로 바꾸고 세 번째 데이터도 쌓는다.
@@ -149,7 +185,7 @@ await page.locator('.head button', { hasText: '출처' }).waitFor()
 await close()
 await link('예제 데이터', '데이터 합치기')
 await says('데이터 합치기', /^808행/)
-await node('데이터 합치기').dblclick()
+await open('데이터 합치기')
 await close()
 
 // 연결선은 무엇이 얼마나 흐르는지, 비어 있으면 할 일을 알려 준다. 위젯 그림은 데이터가 준비되면 바뀐다.
@@ -169,7 +205,7 @@ await node('데이터 표').locator('img[data-state=ready]').waitFor()
 assert.ok(await page.locator('img.ds-widget').evaluateAll(l => l.every(i => i.complete && i.naturalWidth > 0)))
 
 // 산점도 꾸미기: 그림은 바뀌지만 상관계수와 뒤로 보내는 값은 그대로다.
-await node('산점도').dblclick()
+await open('산점도')
 await page.getByRole('button', { name: '꾸미기' }).click()
 await page.getByLabel('추세선').check()
 const rText = () => page.locator('.win text.r').allTextContents()
@@ -287,14 +323,14 @@ await page.keyboard.press('Escape')
 assert.equal(await page.locator('.node-menu').count(), 0)
 
 // 예측 표: 모델마다 한 칸에 확률과 답이 모이고 옆에 오차가 나온다.
-await page.locator('.drop > button').click()
+await page.getByRole('button', { name: '예제', exact: true }).click()
 await page.locator('.drop li button', { hasText: '학습용과 시험용' }).click()
 // 뽑을 때마다 결과가 달라지므로 시험에서는 고정한다.
-await node('데이터 샘플러').locator('.ball').dblclick()
+await open('데이터 샘플러')
 await page.locator('.win').getByLabel('항상 같은 결과로 뽑기').check()
 await close()
 await says('예측', /행 예측/)
-await node('예측').locator('.ball').dblclick()
+await open('예측')
 await page.locator('.tr .pred', { hasText: /^\d\.\d\d : \d\.\d\d : \d\.\d\d → .+/ }).first().waitFor()
 assert.equal(await page.locator('.head .pred').count(), 2)
 assert.equal(await page.locator('.head .miss').count(), 2)
@@ -312,13 +348,13 @@ await add('모델 평가', 480, 200)
 await link('예제 데이터', '모델 평가')
 for (const [i, n] of ['랜덤 포레스트', '나이브 베이즈', 'SVM', '신경망'].entries()) { await add(n, 260, 20 + i * 125); await link(n, '모델 평가') }
 await says('모델 평가', /^최고 정확도 9\d/)
-await node('모델 평가').dblclick()
+await open('모델 평가')
 await page.locator('.scores tbody tr').nth(3).waitFor()
 await close()
 for (const [n, shows] of [['랜덤 포레스트', '특성 중요도'], ['나이브 베이즈', '특성을 보기 전의 확률'], ['SVM', '서포트 벡터'], ['신경망', '틀린 정도']]) {
   await link('예제 데이터', n)
   await says(n, /학습|서포트 벡터/)
-  await node(n).locator('.ball').dblclick()
+  await open(n)
   await page.locator('.win').getByText(shows).first().waitFor()
   await close()
 }
@@ -341,12 +377,12 @@ await says('ROC 곡선', /^AUC 0\.9|^AUC 1/)
 await says('속성 중요도', /^가장 중요: 부리 길이/)
 await says('묶어서 계산', /^3개 집단/)
 for (const [name, sel] of [['열 통계', '.spark rect'], ['막대그래프', '.bar rect'], ['꺾은선그래프', '.plot path'], ['바이올린 그림', '.plot path'], ['히트맵', '.plot canvas'], ['실루엣 그림', '.plot path'], ['ROC 곡선', '.plot circle'], ['속성 중요도', '.weighs i'], ['범주를 숫자로', '.fills select'], ['구간 나누기', '.cuts ol li'], ['묶어서 계산', '.grid .tr']]) {
-  await node(name).dispatchEvent('dblclick')
+  await open(name)
   await page.locator(`.win ${sel}`).first().waitFor({ state: 'attached' })
   await close()
 }
 // 단추로 식을 만들면 새 열이 생기고, 잘못 쓰면 까닭을 알려 준다.
-await node('계산 열 만들기').dispatchEvent('dblclick')
+await open('계산 열 만들기')
 const expr = page.getByLabel('식', { exact: true })
 await page.locator('.win .chips button', { hasText: '몸무게(g)' }).click()
 await page.locator('.win .chips button', { hasText: '÷' }).click()
@@ -361,7 +397,7 @@ await close()
 await page.locator('input[type=file]').first().setInputFiles(new URL('./review.dstudio', import.meta.url).pathname)
 await says('혼동 행렬', /앞 위젯을 확인/)
 await says('② 예측값', /열을 찾지 못했어요/)
-await node('① 평가 행 수').dispatchEvent('dblclick')
+await open('① 평가 행 수')
 await page.locator('.ask', { hasText: '시험 데이터 3행 중 1행의 정답 C는 학습 데이터에 없어요' }).waitFor()
 assert.equal(await page.locator('.win .scores').count(), 0)
 await page.getByRole('button', { name: '나머지 2행만 평가하기' }).click()
@@ -369,12 +405,67 @@ await page.locator('.ask.mild', { hasText: '3행 중 2행만 평가했어요' })
 await says('혼동 행렬', /^틀린 예측 0개 · 3행 중 2행/)
 await close()
 
+// 학습기만 내보내는 모델은 아직 배우지 않은 것으로 보이고, 데이터를 이으면 배운 것으로 바뀐다.
+await page.getByRole('button', { name: '새로' }).click()
+await add('예제 데이터', 60, 380)
+await add('k-최근접 이웃', 260, 380)
+const tile = name => node(name).locator('img').getAttribute('data-state')
+await says('k-최근접 이웃', /^학습기 준비$/)
+assert.equal(await tile('k-최근접 이웃'), 'waiting')
+await node('k-최근접 이웃').getByLabel('학습기 준비').waitFor()
+await link('예제 데이터', 'k-최근접 이웃')
+await says('k-최근접 이웃', /^150행으로 학습/)
+assert.equal(await tile('k-최근접 이웃'), 'ready')
+await page.keyboard.press('Control+z')
+await says('k-최근접 이웃', /^학습기 준비$/)
+
+// 저장할 때 데이터를 넣을지 고른다. 과정만 담은 파일에서는 데이터를 다시 골라야 하고, 정해 둔 목표는 남는다.
+const saved = async pick => {
+  await page.getByRole('button', { name: '저장', exact: true }).click()
+  const box = page.getByRole('dialog', { name: '데이터도 함께 저장할까요?' })
+  await box.getByRole('radio', { name: pick }).click()
+  const [got] = await Promise.all([page.waitForEvent('download'), box.getByRole('button', { name: '저장' }).click()])
+  await box.waitFor({ state: 'detached' })
+  return readFileSync(await got.path(), 'utf8')
+}
+const chooser = page.locator('input[type=file][accept^=".dstudio"]')
+await chooser.setInputFiles(new URL('./review.dstudio', import.meta.url).pathname)
+await says('학습용 A·B', /^4행/)
+assert.equal(JSON.parse(await saved('데이터 포함')).files.length, 3)
+const bare = await saved('분석 과정만')
+assert.ok(!bare.includes('1,A') && !bare.includes('review_train') && JSON.parse(bare).files.length === 0)
+await chooser.setInputFiles({ name: 'bare.dstudio', mimeType: 'application/json', buffer: Buffer.from(bare) })
+await says('학습용 A·B', /^"train.csv" 파일을 다시 골라/)
+await open('학습용 A·B')
+await page.locator('.win input[type=file]').setInputFiles({ name: 'mine.csv', mimeType: 'text/csv', buffer: Buffer.from('x,class\n1,A\n2,A\n9,B\n10,B') })
+await says('이웃 1개', /^4행으로 학습/)
+await close()
+
+// 공용 기기에서 지우기: 취소하면 그대로, 지우면 새로고침해도 돌아오지 않는다.
+const more = async () => { await page.getByRole('button', { name: '더 보기' }).click(); await page.getByRole('button', { name: /이 기기에서 작업 지우기/ }).click() }
+const wipeBox = page.getByRole('dialog', { name: '이 기기에서 작업을 지울까요?' })
+await more()
+await wipeBox.getByRole('button', { name: '취소' }).click()
+assert.equal(await page.locator('.react-flow__node').count(), 7)
+await more()
+await page.evaluate(() => localStorage.setItem('other-app', '1'))
+await wipeBox.getByRole('button', { name: '모두 지우기' }).click()
+await page.locator('.toast', { hasText: '이 기기에서 작업을 지웠어요' }).waitFor()
+assert.equal(await page.locator('.react-flow__node').count(), 0)
+assert.ok(await page.getByRole('button', { name: '되돌리기' }).isDisabled())
+await page.waitForTimeout(1300)
+const left = () => page.evaluate(() => new Promise(ok => { const r = indexedDB.open('ieum', 1); r.onsuccess = () => { const q = r.result.transaction('files').objectStore('files').getAll(); q.onsuccess = () => { r.result.close(); ok([q.result.length, localStorage.getItem('ieum.project.v1'), localStorage.getItem('other-app')]) } } }))
+assert.deepEqual(await left(), [0, null, '1'])
+await page.reload()
+await says('모델 평가', /^최고 정확도 9\d/)
+assert.equal(await page.locator('.react-flow__node strong', { hasText: '학습용 A·B' }).count(), 0)
+
 // 빈 곳을 누르면 열린 창이 모두 닫힌다. 위젯을 누르거나 빈 곳을 끌 때는 그대로다.
 await page.getByRole('button', { name: '새로' }).click()
 await add('예제 데이터', 60, 380)
 await add('파일', 260, 380)
-await node('예제 데이터').dblclick()
-await node('파일').dblclick()
+await open('예제 데이터')
+await open('파일')
 const wins = page.locator('.win'), empty = await pane.boundingBox()
 const corner = { x: empty.x + 24, y: empty.y + 24 }
 await wins.nth(1).waitFor()

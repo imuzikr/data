@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
-import { BookOpen, ChevronDown, FilePlus2, FolderOpen, Redo2, Save, Undo2, CircleStop } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { BookOpen, ChevronDown, EllipsisVertical, FilePlus2, FolderOpen, Redo2, Save, Undo2, CircleStop } from 'lucide-react'
 import { EXAMPLES } from '../examples'
-import { loadExample, newProject, openProject, redo, saveProject, setName, stopCompute, undo, useStore } from '../store'
+import { loadExample, newProject, openProject, redo, setName, stopCompute, undo, useStore } from '../store'
+import { askSave, askWipe } from './Dialogs'
 
-export function TopBar() {
-  const { name, past, future, busy, saved } = useStore()
+/** 눌러서 여는 목록. 바깥을 누르거나 Esc를 누르면 닫힌다. */
+function Drop({ label, face, children }: { label: string; face: ReactNode; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false)
-  const file = useRef<HTMLInputElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
@@ -15,6 +15,12 @@ export function TopBar() {
     addEventListener('keydown', off)
     return () => { removeEventListener('pointerdown', off); removeEventListener('keydown', off) }
   }, [open])
+  return <div className="drop" ref={menu}><button aria-label={label} title={label} onClick={() => setOpen(!open)} aria-expanded={open}>{face}</button>{open && <ul>{children(() => setOpen(false))}</ul>}</div>
+}
+
+export function TopBar() {
+  const { name, past, future, busy, saved } = useStore()
+  const file = useRef<HTMLInputElement>(null)
   return (
     <header className="top">
       <h1 aria-label="데이터 스튜디오">
@@ -31,17 +37,13 @@ export function TopBar() {
         <button onClick={undo} disabled={!past.length} aria-label="되돌리기" title="되돌리기 (Ctrl+Z)"><Undo2 size={19} /></button>
         <button onClick={redo} disabled={!future.length} aria-label="다시 하기" title="다시 하기 (Ctrl+Shift+Z)"><Redo2 size={19} /></button>
         <i />
-        <div className="drop" ref={menu}>
-          <button aria-label="예제" onClick={() => setOpen(!open)} aria-expanded={open}><BookOpen size={18} /><span>예제</span><ChevronDown size={15} /></button>
-          {open && (
-            <ul>
-              {EXAMPLES.map((x, i) => <li key={x.name}><button onClick={() => { loadExample(i); setOpen(false) }}><b>{x.name}</b><small>{x.about}</small></button></li>)}
-            </ul>
-          )}
-        </div>
+        <Drop label="예제" face={<><BookOpen size={18} /><span>예제</span><ChevronDown size={15} /></>}>{close =>
+          EXAMPLES.map((x, i) => <li key={x.name}><button onClick={() => { loadExample(i); close() }}><b>{x.name}</b><small>{x.about}</small></button></li>)}</Drop>
         <button aria-label="새로" onClick={newProject} title="빈 캔버스에서 시작"><FilePlus2 size={18} /><span>새로</span></button>
         <button aria-label="열기" onClick={() => file.current!.click()} title="저장한 작업 열기"><FolderOpen size={18} /><span>열기</span></button>
-        <button aria-label="저장" className="main" onClick={() => void saveProject()} title="파일로 저장 (Ctrl+S)"><Save size={18} /><span>저장</span></button>
+        <button aria-label="저장" className="main" onClick={askSave} title="파일로 저장 (Ctrl+S)"><Save size={18} /><span>저장</span></button>
+        <Drop label="더 보기" face={<EllipsisVertical size={19} />}>{close =>
+          <li><button onClick={() => { close(); askWipe() }}><b>이 기기에서 작업 지우기</b><small>여러 사람이 쓰는 크롬북에서, 다 쓴 뒤에 누르세요.</small></button></li>}</Drop>
         <input ref={file} type="file" accept=".dstudio,.ieum,.json" hidden onChange={e => { const f = e.target.files?.[0]; if (f) void openProject(f); e.target.value = '' }} />
       </nav>
     </header>

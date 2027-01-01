@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
 import { ReactFlowProvider } from '@xyflow/react'
-import { redo, saveProject, undo, useStore } from '../store'
+import { redo, undo, useStore } from '../store'
 import { Canvas } from './Canvas'
+import { Dialogs, askSave } from './Dialogs'
 import { Palette } from './Palette'
 import { TopBar } from './TopBar'
 import { WidgetMenu } from './WidgetMenu'
@@ -11,9 +12,10 @@ export function App() {
   const toast = useStore(s => s.toast)
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (useStore.getState().dialog) return
       if (!(e.ctrlKey || e.metaKey)) return
       const k = e.key.toLowerCase()
-      if (k === 's') { e.preventDefault(); void saveProject(); return }
+      if (k === 's') { e.preventDefault(); askSave(); return }
       if ((e.target as HTMLElement).matches('input:not([type=range]):not([type=checkbox]), textarea')) return
       if (k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo() }
       if (k === 'y') { e.preventDefault(); redo() }
@@ -33,6 +35,7 @@ export function App() {
         </div>
       </main>
       <WidgetMenu />
+      <Dialogs />
     </ReactFlowProvider>
   )
 }

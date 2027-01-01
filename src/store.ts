@@ -4,7 +4,7 @@ import type { FromWorker, GEdge, GNode, Graph, NodeState, Settings, ToWorker } f
 import { freshSettings, SPEC, pairings, whyNot } from './engine/widgets'
 import { uniqueName } from './core/names'
 import { EXAMPLES } from './examples'
-import { allFiles, download, dropFile, loadLocal, putFile, saveLocal, type StoredFile } from './storage'
+import { allFiles, clearStored, download, dropFile, loadLocal, putFile, saveLocal, type StoredFile } from './storage'
 
 export interface Win { id: string; x: number; y: number; w: number; h: number }
 /** 위젯 고르기 메뉴. from/to가 있으면 그 위젯에 이을 수 있는 것만 보여 준다. */
@@ -25,10 +25,13 @@ interface State extends Graph {
   naming: string | null
   edgeOpen: string | null
   toast: { text: string; key: number } | null
+  dialog: 'save' | 'wipe' | null
+  /** 지우기 전에 저장하려고 연 저장 창인지. 닫으면 지우기 창으로 돌아간다. */
+  thenWipe: boolean
 }
 
 export const useStore = create<State>(() => ({
-  name: '', nodes: [], edges: [], past: [], future: [], loaded: 0, results: {}, busy: false, saved: true, windows: [], menu: null, naming: null, edgeOpen: null, toast: null,
+  name: '', nodes: [], edges: [], past: [], future: [], loaded: 0, results: {}, busy: false, saved: true, windows: [], menu: null, naming: null, edgeOpen: null, toast: null, dialog: null, thenWipe: false,
 }))
 const { getState: get, setState: set } = useStore
 const uid = () => Math.random().toString(36).slice(2, 9)
@@ -219,14 +222,21 @@ export function toast(text: string) {
 
 /* ── 파일과 프로젝트 ─────────────────────────────── */
 
+/** 작업을 지울 때마다 커진다. 지우기 전에 읽기 시작한 파일이 나중에 들어오지 않게 한다. */
+let era = 0
+
 export async function openDataFile(nodeId: string, file: File) {
+  const now = era
   try {
     if (file.size > 60e6) throw new Error('60MB보다 큰 파일은 브라우저가 멈출 수 있어 열지 않습니다. 행이나 열을 줄여 주세요.')
     const { readData } = await import('./readFile')
     const f: StoredFile = { id: uid(), name: file.name, text: await readData(file) }
+    const node = get().nodes.find(n => n.id === nodeId)
+    if (now !== era || !node) return
     files.set(f.id, f)
     send({ t: 'file', ...f })
-    setSettings(nodeId, { fileId: f.id, fileName: f.name, over: {} })
+    // 분석 과정만 담긴 작업에서 파일을 다시 고른 것이면, 정해 둔 목표와 자료형을 그대로 쓴다.
+    setSettings(nodeId, { fileId: f.id, fileName: f.name, over: !node.settings.fileId && node.settings.fileName ? node.settings.over : {} })
     void putFile(f)
   } catch (e) { toast((e as Error).message || '파일을 읽지 못했습니다.') }
 }
@@ -269,18 +279,45 @@ function check(p: any): { name: string; files: StoredFile[] } & Graph {
   return { name: String(p.name || '불러온 분석'), nodes, edges, files: kept }
 }
 
-export async function saveProject() {
+/** 지금 작업이 쓰는 데이터 파일 */
+export const dataInUse = () => [...new Set(get().nodes.flatMap(n => files.get(n.settings.fileId) ?? []))]
+/** 작업 파일의 내용. 데이터를 빼면 파일 번호도 지워서, 같은 브라우저에서 열어도 원본이 저절로 이어지지 않는다. */
+export function projectText(data: boolean) {
   const { name, nodes, edges } = get()
-  const used = nodes.map(n => files.get(n.settings.fileId)).filter(f => !!f)
-  const r = await download(`${safeName(name || '분석')}.dstudio`, JSON.stringify({ v: 1, name, nodes, edges, files: used }), 'application/json')
+  const bare = (n: GNode) => (n.settings.fileId === undefined ? n : { ...n, settings: { ...n.settings, fileId: undefined } })
+  return JSON.stringify({ v: 1, name, nodes: data ? nodes : nodes.map(bare), edges, files: data ? dataInUse() : [] })
+}
+export async function saveProject(data = true) {
+  const r = await download(`${safeName(get().name || '분석')}${data ? '' : ' (과정만)'}.dstudio`, projectText(data), 'application/json')
   if (r === 'blocked') toast('이 미리보기에서는 파일로 저장할 수 없습니다. 작업은 이 브라우저에 자동으로 저장됩니다.')
 }
 export async function openProject(file: File) {
+  const now = era
   try {
     const p = check(JSON.parse(await file.text()))
+    if (now !== era) return
     for (const f of p.files) { files.set(f.id, f); send({ t: 'file', ...f }); void putFile(f) }
     replace(p)
   } catch (e) { toast(e instanceof SyntaxError ? '데이터 스튜디오 작업 파일(.dstudio)이 아닙니다.' : (e as Error).message) }
+}
+/** 화면, 계산 담당, 예약된 저장에서 지금 작업을 모두 비운다. */
+function forget() {
+  era++
+  clearTimeout(timer)
+  lastKey = ''
+  worker.terminate()
+  files.clear()
+  version++
+  set(s => ({ name: '새 분석', nodes: [], edges: [], past: [], future: [], results: {}, windows: [], menu: null, naming: null, edgeOpen: null, dialog: null, thenWipe: false, busy: false, saved: false, loaded: s.loaded + 1 }))
+  startWorker()
+}
+// 다른 탭이 옛 작업을 다시 저장하면 지운 것이 되살아나므로 함께 비운다.
+const tabs = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('ieum')
+if (tabs) tabs.onmessage = e => { if (e.data === 'wipe') { forget(); toast('다른 탭에서 작업을 지웠어요.') } }
+export async function wipe() {
+  forget()
+  tabs?.postMessage('wipe')
+  toast(await clearStored() ? '이 기기에서 작업을 지웠어요.' : '브라우저에 저장된 내용을 다 지우지 못했습니다. 브라우저 설정에서 이 사이트의 데이터를 지워 주세요.')
 }
 export const safeName = (s: string) => s.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').slice(0, 80)
 

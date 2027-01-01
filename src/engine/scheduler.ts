@@ -29,14 +29,14 @@ export class Scheduler {
         const up = this.cache.get(l.from)
         const v = up?.outputs[l.out]
         if (v !== undefined) (inputs[l.in] ??= []).push(v)
-        else waiting ||= up?.state.status === 'done' ? '앞 위젯에서 선택한 데이터가 없어요' : up?.state.status === 'held' || up?.state.status === 'error' ? '앞 위젯을 확인해 주세요' : '앞 위젯을 기다려요'
+        else waiting ||= up?.state.status === 'ready' ? '앞 위젯에 학습할 데이터를 이어 주세요' : up?.state.status === 'done' ? '앞 위젯에서 선택한 데이터가 없어요' : up?.state.status === 'held' || up?.state.status === 'error' ? '앞 위젯을 확인해 주세요' : '앞 위젯을 기다려요'
       }
       const spec = SPEC[node.type]
       const missing = spec.inputs.find(i => !i.optional && !inputs[i.id])
       const connected = missing && links.some(l => l.in === missing.id)
       let done: Omit<Cached, 'sig'>
       if (missing || waiting) done = { outputs: {}, state: { status: 'waiting', summary: connected || !missing ? waiting : `${missing.label} 연결 필요` } }
-      else if (node.type === 'file' && !node.settings.fileId) done = { outputs: {}, state: { status: 'waiting', summary: '파일을 열어 주세요' } }
+      else if (node.type === 'file' && !node.settings.fileId) done = { outputs: {}, state: { status: 'waiting', summary: node.settings.fileName ? `"${node.settings.fileName}" 파일을 다시 골라 주세요` : '파일을 열어 주세요' } }
       else {
         this.emit(node.id, { ...this.cache.get(node.id)?.state, summary: '계산 중', status: 'running' })
         await pause()

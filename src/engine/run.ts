@@ -233,7 +233,7 @@ export function run(type: string, title: string, s: Settings, inp: Inputs, files
     case 'neural': {
       const learner = { algo: type, name: title, ...s } as Learner
       const t = inp.data?.[0] as Table | undefined
-      if (!t) return { outputs: { learner }, view: {}, summary: '학습기 준비됨' }
+      if (!t) return { status: 'ready', outputs: { learner }, view: {}, summary: '학습기 준비' }
       const m = train(learner, t)
       const summary = m.algo === 'tree' ? `잎 ${m.leaves}개 · 깊이 ${m.depth}` : m.algo === 'forest' ? `나무 ${m.roots.length}그루로 학습` : m.algo === 'svm' ? `서포트 벡터 ${m.supports.reduce((a, b) => a + b, 0).toLocaleString()}개` : `${m.trainedOn.toLocaleString()}행으로 학습`
       return { outputs: { learner, model: m }, view: { model: slim(m) }, summary }
