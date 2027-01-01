@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import EngineWorker from './engine/worker?worker&inline'
 import type { FromWorker, GEdge, GNode, Graph, NodeState, Settings, ToWorker } from './engine/types'
 import { SPEC, pairings, whyNot } from './engine/widgets'
+import { uniqueName } from './core/names'
 import { EXAMPLES } from './examples'
 import { allFiles, download, dropFile, loadLocal, putFile, saveLocal, type StoredFile } from './storage'
 
@@ -20,12 +21,14 @@ interface State extends Graph {
   saved: boolean
   windows: Win[]
   menu: Menu | null
+  /** 캔버스에서 이름을 고치고 있는 위젯 */
+  naming: string | null
   edgeOpen: string | null
   toast: { text: string; key: number } | null
 }
 
 export const useStore = create<State>(() => ({
-  name: '', nodes: [], edges: [], past: [], future: [], loaded: 0, results: {}, busy: false, saved: true, windows: [], menu: null, edgeOpen: null, toast: null,
+  name: '', nodes: [], edges: [], past: [], future: [], loaded: 0, results: {}, busy: false, saved: true, windows: [], menu: null, naming: null, edgeOpen: null, toast: null,
 }))
 const { getState: get, setState: set } = useStore
 const uid = () => Math.random().toString(36).slice(2, 9)
@@ -136,11 +139,22 @@ export function connect(from: string, to: string) {
   commit(() => g)
 }
 
+const nameOf = (n: GNode) => n.title || SPEC[n.type].name
+/** 뒤에 오는 위젯부터 이름이 겹치지 않게 번호를 붙인다. 이미 있던 위젯의 이름은 그대로 둔다. */
+function distinct(nodes: GNode[]): GNode[] {
+  const taken = new Set<string>()
+  return nodes.map(n => {
+    const old = nameOf(n), name = uniqueName(old, taken)
+    taken.add(name)
+    return name === old ? n : { ...n, title: name }
+  })
+}
+
 export function addWidget(type: string, x: number, y: number, o: { from?: string; to?: string } = {}) {
   const id = uid()
   const node: GNode = { id, type, x, y, settings: structuredClone(SPEC[type].defaults) }
   commit(g => {
-    let next: Graph = { ...g, nodes: [...g.nodes, node] }
+    let next: Graph = { ...g, nodes: distinct([...g.nodes, node]) }
     if (o.from) next = link(next, o.from, id) ?? next
     if (o.to) next = link(next, id, o.to) ?? next
     return next
@@ -149,7 +163,16 @@ export function addWidget(type: string, x: number, y: number, o: { from?: string
 }
 export const setSettings = (id: string, patch: Settings) =>
   commit(g => ({ ...g, nodes: g.nodes.map(n => (n.id === id ? { ...n, settings: { ...n.settings, ...patch } } : n)) }), `${id}:${Object.keys(patch)}`)
-export const rename = (id: string, title: string) => commit(g => ({ ...g, nodes: g.nodes.map(n => (n.id === id ? { ...n, title: title || undefined } : n)) }), `${id}:title`)
+/** typing이면 쓰는 도중이므로 그대로 두고, 다 쓴 뒤에 겹치는 이름에 번호를 붙인다. */
+export function rename(id: string, title: string, typing = false) {
+  const { nodes } = get()
+  const node = nodes.find(n => n.id === id)
+  if (!node) return
+  const base = SPEC[node.type].name
+  const name = typing ? title : uniqueName(title.trim() || base, new Set(nodes.filter(n => n.id !== id).map(nameOf)))
+  const next = name && name !== base ? name : undefined
+  if (next !== node.title) commit(g => ({ ...g, nodes: g.nodes.map(n => (n.id === id ? { ...n, title: next } : n)) }), `${id}:title`)
+}
 export const moveNodes = (pos: Map<string, { x: number; y: number }>) => commit(g => ({ ...g, nodes: g.nodes.map(n => ({ ...n, ...pos.get(n.id) })) }))
 export const removeItems = (nodes: string[], edges: string[]) => {
   if (nodes.length + edges.length) commit(g => ({ nodes: g.nodes.filter(n => !nodes.includes(n.id)), edges: g.edges.filter(e => !edges.includes(e.id) && !nodes.includes(e.from) && !nodes.includes(e.to)) }))
@@ -157,7 +180,7 @@ export const removeItems = (nodes: string[], edges: string[]) => {
 export function duplicate(ids: string[]) {
   const map = new Map(ids.map(i => [i, uid()]))
   commit(g => ({
-    nodes: [...g.nodes, ...g.nodes.filter(n => map.has(n.id)).map(n => ({ ...structuredClone(n), id: map.get(n.id)!, x: n.x + 40, y: n.y + 60 }))],
+    nodes: distinct([...g.nodes, ...g.nodes.filter(n => map.has(n.id)).map(n => ({ ...structuredClone(n), id: map.get(n.id)!, x: n.x + 40, y: n.y + 60 }))]),
     edges: [...g.edges, ...g.edges.filter(e => map.has(e.from) && map.has(e.to)).map(e => ({ ...e, id: uid(), from: map.get(e.from)!, to: map.get(e.to)! }))],
   }))
 }
@@ -210,7 +233,7 @@ export async function openDataFile(nodeId: string, file: File) {
 
 function load(p: { name: string } & Graph) {
   lastKey = ''
-  apply({ nodes: p.nodes, edges: p.edges }, { name: p.name, past: [], future: [], windows: [], results: {}, menu: null, loaded: get().loaded + 1 })
+  apply({ nodes: distinct(p.nodes), edges: p.edges }, { name: p.name, past: [], future: [], windows: [], results: {}, menu: null, naming: null, loaded: get().loaded + 1 })
 }
 /** 새로 불러오기 전에 지금 작업을 한 번 되돌릴 수 있게 남겨 둔다. */
 function replace(p: { name: string } & Graph) {

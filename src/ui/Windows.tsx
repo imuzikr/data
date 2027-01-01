@@ -47,7 +47,7 @@ function Window({ w, z }: { w: Win; z: number }) {
         drag(e, (dx, dy) => placeWindow(w.id, { x: Math.max(80 - w.w, Math.min(area.width - 80, w.x + dx)), y: Math.max(0, Math.min(area.height - 44, w.y + dy)) }))
       }}>
         <Mini type={node.type} size={28} />
-        <input aria-label="위젯 이름" value={node.title ?? spec.name} onChange={e => rename(node.id, e.target.value)} spellCheck={false} />
+        <input aria-label="위젯 이름" value={node.title ?? spec.name} onChange={e => rename(node.id, e.target.value, true)} onBlur={e => rename(node.id, e.target.value)} spellCheck={false} />
         <small>{spec.en}</small>
         <button onClick={() => closeWindow(w.id)} aria-label="닫기"><X size={18} /></button>
       </header>

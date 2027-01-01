@@ -5,10 +5,30 @@ import {
 } from '@xyflow/react'
 import { Hand, Maximize, Minus, MousePointer2, Plus, Trash2 } from 'lucide-react'
 import { SPEC, emptyHint, pairings } from '../engine/widgets'
-import { addWidget, canConnect, connect, duplicate, moveNodes, openWindow, removeItems, rewire, useStore } from '../store'
+import { addWidget, canConnect, connect, duplicate, moveNodes, openWindow, removeItems, rename, rewire, useStore } from '../store'
 import { COLOR, Tile } from './icons'
+import { NodeMenu, type NodeMenuAt } from './NodeMenu'
 
 type BeadNode = Node<{ type: string; title?: string }, 'bead'>
+
+function NameInput({ id, value }: { id: string; value: string }) {
+  const [v, set] = useState(value)
+  const done = useRef(false)
+  const end = (save: boolean) => {
+    if (done.current) return
+    done.current = true
+    if (save) rename(id, v)
+    useStore.setState({ naming: null })
+  }
+  return <input className="naming nodrag nopan" aria-label="위젯 새 이름" autoFocus value={v} spellCheck={false} onFocus={e => e.target.select()} onChange={e => set(e.target.value)} onBlur={() => end(true)}
+    onDoubleClick={e => e.stopPropagation()} onKeyDown={e => {
+      e.stopPropagation()
+      if (e.nativeEvent.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return
+      const node = e.currentTarget.closest<HTMLElement>('.react-flow__node')
+      end(e.key === 'Enter')
+      node?.focus()
+    }} />
+}
 
 const Bead = memo(({ id, data, selected, dragging }: NodeProps<BeadNode>) => {
   const spec = SPEC[data.type]
@@ -20,6 +40,7 @@ const Bead = memo(({ id, data, selected, dragging }: NodeProps<BeadNode>) => {
     return ok ? 'ok' : 'dim'
   })
   const status = r?.status ?? 'waiting'
+  const naming = useStore(s => s.naming === id)
   return (
     <div className={`bead ${status} ${selected ? 'sel' : ''} ${hint}`} style={{ '--c': COLOR[spec.cat] } as React.CSSProperties}>
       <div className={`ball ds-node ${selected ? 'is-selected' : ''} ${dragging ? 'is-dragging' : ''}`}>
@@ -28,7 +49,7 @@ const Bead = memo(({ id, data, selected, dragging }: NodeProps<BeadNode>) => {
         {spec.outputs.length > 0 && <Handle type="source" position={Position.Right} aria-label={`${spec.name} 출력`} />}
         {status === 'error' && <em aria-label="오류">!</em>}
       </div>
-      <strong>{data.title || spec.name}</strong>
+      {naming ? <NameInput id={id} value={data.title || spec.name} /> : <strong>{data.title || spec.name}</strong>}
       <small title={r?.summary}>{r?.summary}</small>
     </div>
   )
@@ -131,6 +152,17 @@ export function Canvas() {
     const pos = new Map(moved.filter(n => { const o = now.get(n.id); return o && (o.x !== n.position.x || o.y !== n.position.y) }).map(n => [n.id, n.position]))
     if (pos.size) moveNodes(pos)
   }
+  const [ctx, setCtx] = useState<NodeMenuAt | null>(null)
+  const closeCtx = useCallback(() => setCtx(null), [])
+  const press = useRef({ x: 0, y: 0, moved: false, held: false, timer: 0 })
+  /** 고른 위젯 위에서 열면 고른 것 모두에, 아니면 그 위젯 하나에 쓰는 메뉴를 연다. */
+  const openCtx = (id: string, x: number, y: number) => {
+    const chosen = nodes.filter(n => n.selected).map(n => n.id)
+    const ids = chosen.includes(id) ? chosen : [id]
+    setNodes(l => l.map(n => (!!n.selected === ids.includes(n.id) ? n : { ...n, selected: ids.includes(n.id) })))
+    useStore.setState({ menu: null, edgeOpen: null })
+    setCtx({ x, y, ids })
+  }
   const remove = () => removeItems(nodes.filter(n => n.selected).map(n => n.id), [...picked])
 
   return (
@@ -139,8 +171,20 @@ export function Canvas() {
       if ((e.target as HTMLElement).matches('input')) return
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove() }
       if (e.key === 'Enter') { const n = nodes.filter(n => n.selected); if (n.length === 1 && !(e.target as HTMLElement).matches('button')) openWindow(n[0].id) }
+      if (e.key === 'F2') { const n = nodes.filter(n => n.selected); if (n.length === 1) { e.preventDefault(); useStore.setState({ naming: n[0].id }) } }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); const ids = nodes.filter(n => n.selected).map(n => n.id); if (ids.length) duplicate(ids) }
     }}
+      onPointerDownCapture={e => {
+        const p = press.current
+        clearTimeout(p.timer)
+        Object.assign(p, { x: e.clientX, y: e.clientY, moved: false, held: false })
+        // 아이폰은 길게 눌러도 메뉴 이벤트를 보내지 않아 직접 잰다.
+        const id = (e.target as HTMLElement).closest('.react-flow__node')?.getAttribute('data-id')
+        if (e.pointerType === 'mouse' || !e.isPrimary || !id || (e.target as HTMLElement).closest('input')) return
+        p.timer = window.setTimeout(() => { p.held = true; openCtx(id, p.x + 12, p.y + 12) }, 520)
+      }}
+      onPointerMoveCapture={e => { const p = press.current; if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 8) { p.moved = true; clearTimeout(p.timer) } }}
+      onPointerUpCapture={() => clearTimeout(press.current.timer)} onPointerCancelCapture={() => clearTimeout(press.current.timer)}
       onDragOver={e => { if (e.dataTransfer.types.includes('application/x-dstudio')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' } }}
       onDrop={e => {
         const type = e.dataTransfer.getData('application/x-dstudio')
@@ -156,7 +200,16 @@ export function Canvas() {
         onNodeDragStop={(_, __, moved) => commitMove(moved)}
         onSelectionDragStop={(_, moved) => commitMove(moved)}
         onNodeDoubleClick={(_, n) => openWindow(n.id)}
-        onNodeClick={(_, n) => { if (touch && n.selected) openWindow(n.id) }}
+        onNodeClick={(_, n) => { if (touch && n.selected && !press.current.held) openWindow(n.id) }}
+        onNodeContextMenu={(e, n) => {
+          if ((e.target as HTMLElement).matches('input')) return e.stopPropagation()
+          e.preventDefault()
+          // 오른쪽 버튼으로 화면을 끌다가 위젯 위에서 놓은 것은 메뉴를 열려는 뜻이 아니다.
+          if (!press.current.moved && !press.current.held) openCtx(n.id, e.clientX, e.clientY)
+        }}
+        onSelectionContextMenu={(e, l) => { e.preventDefault(); if (l.length && !press.current.moved && !press.current.held) openCtx(l[0].id, e.clientX, e.clientY) }}
+        onEdgeContextMenu={(e, l) => { e.preventDefault(); if (!press.current.moved) useStore.setState({ edgeOpen: l.id, menu: null }) }}
+        onMoveStart={closeCtx}
         onEdgeClick={(_, e) => useStore.setState({ edgeOpen: e.id })}
         onPaneClick={() => useStore.setState({ edgeOpen: null, menu: null })}
         onPaneContextMenu={e => { e.preventDefault(); useStore.setState({ menu: { sx: e.clientX, sy: e.clientY, ...flow.screenToFlowPosition({ x: e.clientX, y: e.clientY }) } }) }}
@@ -181,6 +234,7 @@ export function Canvas() {
       {!gn.length && <div className="blank"><h2>빈 캔버스예요</h2><p>{touch
         ? <>위젯 목록에서 <b>예제 데이터</b>나 <b>파일</b>을 눌러 시작하세요.<br />위젯 옆의 반원을 끌면 선으로 이을 수 있어요.</>
         : <>왼쪽에서 <b>예제 데이터</b>나 <b>파일</b>을 끌어다 놓으며 시작하세요.<br />빈 곳을 오른쪽 클릭하면 위젯을 바로 찾을 수 있어요.</>}</p></div>}
+      {ctx && <NodeMenu at={ctx} close={closeCtx} />}
       <div className="zoom">
         <button onClick={() => setHand(false)} aria-pressed={!hand} aria-label="선택 도구" title="선택 도구: 빈 곳을 끌어 여러 위젯 고르기"><MousePointer2 size={18} /></button>
         <button onClick={() => setHand(true)} aria-pressed={hand} aria-label="이동 도구" title="이동 도구: 끌어서 화면 옮기기 (선택 도구에서는 오른쪽 버튼을 누른 채 끌기)"><Hand size={18} /></button>
