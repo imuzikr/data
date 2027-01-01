@@ -281,6 +281,10 @@ assert.equal(await page.locator('.node-menu').count(), 0)
 // 예측 표: 모델마다 한 칸에 확률과 답이 모이고 옆에 오차가 나온다.
 await page.locator('.drop > button').click()
 await page.locator('.drop li button', { hasText: '학습용과 시험용' }).click()
+// 뽑을 때마다 결과가 달라지므로 시험에서는 고정한다.
+await node('데이터 샘플러').locator('.ball').dblclick()
+await page.locator('.win').getByLabel('항상 같은 결과로 뽑기').check()
+await close()
 await says('예측', /행 예측/)
 await node('예측').locator('.ball').dblclick()
 await page.locator('.tr .pred', { hasText: /^\d\.\d\d : \d\.\d\d : \d\.\d\d → .+/ }).first().waitFor()
