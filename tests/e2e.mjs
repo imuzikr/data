@@ -276,14 +276,19 @@ assert.equal(await page.locator('.win').count(), 0)
 await page.keyboard.press('Escape')
 assert.equal(await page.locator('.node-menu').count(), 0)
 
-// 예측 표: 모델 이름 아래에 범주별 확률이 좁은 열로 모인다.
+// 예측 표: 모델마다 한 칸에 확률과 답이 모이고 옆에 오차가 나온다.
 await page.locator('.drop > button').click()
 await page.locator('.drop li button', { hasText: '학습용과 시험용' }).click()
 await says('예측', /행 예측/)
 await node('예측').locator('.ball').dblclick()
-await page.locator('.grid .group', { hasText: '결정 트리' }).waitFor()
-assert.equal(await page.locator('.head .prob').count(), 6)
-assert.ok((await page.locator('.head .prob').first().boundingBox()).width <= 84)
+await page.locator('.tr .pred', { hasText: /^\d\.\d\d : \d\.\d\d : \d\.\d\d → .+/ }).first().waitFor()
+assert.equal(await page.locator('.head .pred').count(), 2)
+assert.equal(await page.locator('.head .miss').count(), 2)
+// 오차 내림차순이면 틀린 행이 맨 위에 온다.
+await page.locator('.head .miss').last().click(); await page.locator('.head .miss').last().click()
+assert.equal(await page.locator('.tr:not(.head)').first().locator('.miss .bad').count() > 0, true)
+// 줄마다 열의 위치가 같아야 한다.
+assert.equal(new Set(await page.locator('.tr').evaluateAll(l => l.map(r => Math.round(r.children[4].getBoundingClientRect().left)))).size, 1)
 await close()
 
 // 어두운 화면을 쓰는 휴대전화에서도 캔버스는 희고, 위젯 단추는 위젯 상자가 열리는 왼쪽에 있다.

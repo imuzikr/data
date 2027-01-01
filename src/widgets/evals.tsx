@@ -1,7 +1,7 @@
-import { useState } from 'react'
-import type { Table } from '../core/table'
-import { Check, Pick, Seg, Slide, useSet, type ViewProps } from './parts'
-import { Grid } from './Grid'
+import { useMemo, useState } from 'react'
+import { numCol, type Column, type Table } from '../core/table'
+import { Check, paint, Pick, Seg, Slide, useSet, type ViewProps } from './parts'
+import { Grid, wide, type Drawn } from './Grid'
 
 const METRICS: Record<string, { name: string; long: string; about: string; low?: boolean }> = {
   ca: { name: '정확도', long: 'Accuracy', about: '전체 가운데 맞힌 비율입니다. 한 범주가 아주 많으면 높아 보일 수 있어요.' },
@@ -59,13 +59,58 @@ export function TestView({ id, s, view }: ViewProps) {
   )
 }
 
+type Pred = { name: string; cats: string[]; cols: string[]; error: Float64Array | null }
+const short = (v: number) => v.toFixed(3).replace(/\.?0+$/, '').replace(/^-0$/, '0')
+
+/** 모델마다 한 칸에 범주별 확률과 답을 모은다. 옆에는 오차, 그 옆에는 실제 답을 둔다. */
+function predictionTable(t: Table, preds: Pred[]) {
+  const by = new Map(t.cols.map(c => [c.name, c]))
+  const mine = new Set(preds.flatMap(p => p.cols))
+  const drawn = new Map<string, Drawn>()
+  const cols: Column[] = []
+  for (const p of preds) {
+    const answer = by.get(p.cols[0])!
+    const proba = p.cols.slice(1).map(n => by.get(n)!)
+    // 범주가 많으면 숫자를 다 늘어놓지 않고 답의 확률만 적는다. 막대와 설명에는 모두 나온다.
+    const all = proba.length <= 4
+    const longest = Math.min(150, Math.max(...p.cats.map(wide), 0))
+    cols.push({ ...answer, role: 'feature' })
+    drawn.set(answer.name, {
+      title: p.name, cls: proba.length ? 'pred' : 'pred plain',
+      width: Math.max(wide(p.name) + 34, proba.length ? (all ? proba.length * 40 : 40) + 34 + longest : 84),
+      cell: i => {
+        const k = answer.num[i]
+        if (!proba.length) return short(k)
+        return <div title={p.cats.map((c, j) => `${c} ${(proba[j].num[i] * 100).toFixed(1)}%`).join('\n')}>
+          <s>{all ? proba.map(c => c.num[i].toFixed(2)).join(' : ') : proba[k].num[i].toFixed(2)}</s> → <b>{p.cats[k]}</b>
+          <u>{proba.map((c, j) => <i key={j} style={{ width: `${c.num[i] * 100}%`, background: paint(j) }} />)}</u>
+        </div>
+      },
+    })
+    const error = p.error
+    if (!error) continue
+    const name = `${p.name} 오차`
+    const top = error.reduce((m, v) => Math.max(m, Math.abs(v) || 0), 0) || 1
+    cols.push(numCol(name, error))
+    drawn.set(name, {
+      title: '오차', cls: 'miss', width: 68,
+      // 가장 그럴듯한 범주가 정답이 아니면 붉게 적는다.
+      cell: i => Number.isNaN(error[i]) ? '–' : <div className={proba.length && Math.abs(1 - error[i] - proba[answer.num[i]].num[i]) > 1e-9 ? 'bad' : ''}>{proba.length ? error[i].toFixed(3) : short(error[i])}<u><i style={{ width: `${(Math.abs(error[i]) / (proba.length ? 1 : top)) * 100}%` }} /></u></div>,
+    })
+  }
+  cols.push(...t.cols.filter(c => c.role === 'target'), ...t.cols.filter(c => !mine.has(c.name) && c.role !== 'target'))
+  return { table: { ...t, cols }, drawn }
+}
+
 export function PredictView({ view }: ViewProps) {
-  const t: Table = view.table
+  const { table, drawn } = useMemo(() => predictionTable(view.table, view.preds), [view])
   const scored = view.scores.filter((r: Run) => r.scores)
+  const kinds: string[][] = [...new Map<string, string[]>(view.preds.filter((p: Pred) => p.cats.length).map((p: Pred) => [p.cats.join('\n'), p.cats])).values()]
   return (
     <div className="body flush">
       {scored.length > 0 && <div className="pad"><Scores runs={scored.filter((r: { kind: string }) => r.kind === scored[0].kind)} kind={scored[0].kind} /><p className="lead">학습에 쓴 데이터를 그대로 예측하면 점수가 실제보다 높게 나와요.</p></div>}
-      <Grid t={{ ...t, cols: [...t.cols.filter(c => view.added.includes(c.name)), ...t.cols.filter(c => c.role === 'target'), ...t.cols.filter(c => !view.added.includes(c.name) && c.role !== 'target')] }} groups={view.groups} />
+      {kinds.map(cats => <ul className="legend order" key={cats.join()}><li>확률 순서</li>{cats.map((c, k) => <li key={c}><i style={{ background: paint(k) }} />{c}</li>)}</ul>)}
+      <Grid t={table} drawn={drawn} />
     </div>
   )
 }

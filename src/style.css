@@ -252,7 +252,9 @@ output { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums
 /* 표에서 속성과 속성을 나누는 희미한 세로선 */
 .tr > * + *, .scores :is(th, td) + td, .scores th + th, .centers :is(th, td) + td, .centers th + th { border-left: 1px solid #e4e7ed; }
 
-/* 예측 표: 모델 이름 아래에 예측값과 범주별 확률을 좁게 묶는다 */
-.head .group { padding: 5px 10px 4px; font-size: 12.5px; font-weight: 640; color: var(--soft); border-bottom: 1px solid #e4e7ed; } .head .group.mark { color: #146b55; }
-.head .prob { padding: 8px 6px; gap: 2px; justify-content: flex-end; font-size: 12.5px; } .tr > span.prob { padding-left: 6px; padding-right: 7px; font-size: 13px; background-position-x: 6px; }
-.tr > .first + .prob, .tr > .prob + .prob { border-left-color: #eff1f5; } .tr > .first { border-left-color: #b9c4cf; }
+/* 예측 표: 모델마다 한 칸에 확률, 답, 색 막대를 모은다 */
+.legend.order { padding: 8px 18px; } .legend.order li:first-child { color: var(--soft); font-weight: 450; }
+.head .pred, .head .miss { background: #e4f4ef; }
+.tr .pred > div, .tr .miss > div { position: relative; height: 22px; line-height: 19px; margin-top: -1px; } .tr .pred s { text-decoration: none; color: #5d6479; } .tr .pred b { font-weight: 620; }
+.tr u { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; display: flex; border-radius: 2px; overflow: hidden; text-decoration: none; } .tr u i { display: block; flex: none; height: 3px; margin: 0; border-radius: 0; }
+.tr > span.miss, .tr > span.plain { text-align: right; } .tr .miss u i { background: #e0705f; } .tr .miss .bad { color: #c2301f; font-weight: 650; }

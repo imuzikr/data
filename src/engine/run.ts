@@ -139,7 +139,7 @@ export function run(type: string, title: string, s: Settings, inp: Inputs, files
       const models = unique(inp.model as Model[])
       const taken = new Set(t.cols.map(c => c.name))
       const add: Column[] = []
-      const groups: { name: string; cols: string[]; labels: string[] }[] = []
+      const preds: { name: string; cats: string[]; cols: string[]; error: Float64Array | null }[] = []
       const scores: { name: string; kind: string; scores: Record<string, number> | null }[] = []
       const name = (n: string) => { let k = n; for (let i = 2; taken.has(k); i++) k = `${n} (${i})`; taken.add(k); return k }
       for (const m of models) {
@@ -147,11 +147,13 @@ export function run(type: string, title: string, s: Settings, inp: Inputs, files
         add.push(m.target.kind === 'cat' ? catCol(name(m.name), p.value, m.target.cats, 'meta') : numCol(name(m.name), p.value, 'meta'))
         p.proba.forEach((v, k) => add.push(numCol(name(`${m.name}: ${m.target.cats[k]}`), v, 'meta')))
         const cols = add.slice(-1 - p.proba.length).map(c => c.name)
-        groups.push({ name: cols[0], cols, labels: ['예측', ...p.proba.map((_, k) => m.target.cats[k])] })
+        // 범주는 정답에 주지 않은 확률(1 − 정답의 확률), 숫자는 예측에서 실제 값을 뺀 값
+        const actual = actualOf(m, t)
+        preds.push({ name: cols[0], cats: m.target.kind === 'cat' ? m.target.cats : [], cols, error: actual && Float64Array.from(actual, (v, i) => (m.target.kind === 'num' ? p.value[i] - v : v >= 0 ? 1 - p.proba[v][i] : NaN)) })
         scores.push({ name: m.name, kind: m.target.kind, scores: scoreAgainst(m, t, p) })
       }
       const out = { ...t, cols: [...t.cols, ...add] }
-      return { outputs: { data: out }, view: { table: out, added: add.map(c => c.name), groups, scores }, summary: `${t.n.toLocaleString()}행 예측` }
+      return { outputs: { data: out }, view: { table: out, added: add.map(c => c.name), preds, scores }, summary: `${t.n.toLocaleString()}행 예측` }
     }
     case 'confusion': {
       const e = inp.eval[0] as EvalResult
@@ -184,10 +186,14 @@ function unique<T extends { name: string }>(list: T[]): T[] {
   })
 }
 
-function scoreAgainst(m: Model, t: Table, p: { value: Float64Array; proba: Float64Array[] }) {
+/** 모델이 아는 범주 번호로 바꾼 정답. 모르는 범주는 -1, 정답 열이 없으면 null. */
+function actualOf(m: Model, t: Table): Float64Array | null {
   const y = t.cols.find(c => c.name === m.target.name && c.kind === m.target.kind)
-  if (!y) return null
-  const actual = m.target.kind === 'cat' ? y.num.map(v => (Number.isNaN(v) ? NaN : m.target.cats.indexOf(y.cats[v]))) : y.num
+  return y ? (m.target.kind === 'cat' ? y.num.map(v => (Number.isNaN(v) ? NaN : m.target.cats.indexOf(y.cats[v]))) : y.num) : null
+}
+function scoreAgainst(m: Model, t: Table, p: { value: Float64Array; proba: Float64Array[] }) {
+  const actual = actualOf(m, t)
+  if (!actual) return null
   const rows: number[] = []
   actual.forEach((v, i) => { if (v >= 0 || (m.target.kind === 'num' && !Number.isNaN(v))) rows.push(i) })
   if (!rows.length) return null

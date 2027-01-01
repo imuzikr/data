@@ -52,6 +52,10 @@ describe('워크플로 엔진', () => {
       edges: [edge('d', 'data', 'l', 'data'), edge('d', 'data', 'r', 'data'), edge('r', 'match', 'p', 'data'), edge('l', 'model', 'p', 'model')],
     })
     expect(state.p.view.added).toHaveLength(4)
+    // 오차는 1에서 정답의 확률을 뺀 값이다.
+    const { table: pt, preds: [pr] } = state.p.view
+    const y = pt.cols.find((c: any) => c.role === 'target')
+    for (let i = 0; i < pt.n; i++) expect(pr.error[i]).toBeCloseTo(1 - pt.cols.find((c: any) => c.name === pr.cols[1 + pr.cats.indexOf(y.cats[y.num[i]])]).num[i], 9)
     expect(state.p.view.table.n).toBe(state.r.view.match)
     expect(state.p.view.scores[0].scores.ca).toBeGreaterThan(0.95)
   })
