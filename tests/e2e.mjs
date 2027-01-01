@@ -357,6 +357,24 @@ await says('계산 열 만들기', /^새 열 1개/)
 assert.equal(await expr.inputValue(), '[몸무게(g)] / 1000')
 await close()
 
+// 빈 곳을 누르면 열린 창이 모두 닫힌다. 위젯을 누르거나 빈 곳을 끌 때는 그대로다.
+await page.getByRole('button', { name: '새로' }).click()
+await add('예제 데이터', 60, 380)
+await add('파일', 260, 380)
+await node('예제 데이터').dblclick()
+await node('파일').dblclick()
+const wins = page.locator('.win'), empty = await pane.boundingBox()
+const corner = { x: empty.x + 24, y: empty.y + 24 }
+await wins.nth(1).waitFor()
+await node('예제 데이터').click()
+await drag(corner, { x: corner.x + 90, y: corner.y + 60 })
+await page.mouse.move(corner.x, corner.y); await page.mouse.down({ button: 'right' }); await page.mouse.move(corner.x + 20, corner.y + 30, { steps: 4 }); await page.mouse.up({ button: 'right' })
+await page.waitForTimeout(150)
+assert.equal(await wins.count(), 2)
+await page.mouse.click(corner.x, corner.y)
+await wins.first().waitFor({ state: 'detached' })
+assert.equal(await wins.count(), 0)
+
 // 어두운 화면을 쓰는 휴대전화에서도 캔버스는 희고, 위젯 단추는 위젯 상자가 열리는 왼쪽에 있다.
 await page.emulateMedia({ colorScheme: 'dark' })
 await page.setViewportSize({ width: 719, height: 330 })

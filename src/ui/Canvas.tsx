@@ -154,7 +154,7 @@ export function Canvas() {
   }
   const [ctx, setCtx] = useState<NodeMenuAt | null>(null)
   const closeCtx = useCallback(() => setCtx(null), [])
-  const press = useRef({ x: 0, y: 0, moved: false, held: false, timer: 0 })
+  const press = useRef({ x: 0, y: 0, moved: false, held: false, popup: false, timer: 0 })
   /** 고른 위젯 위에서 열면 고른 것 모두에, 아니면 그 위젯 하나에 쓰는 메뉴를 연다. */
   const openCtx = (id: string, x: number, y: number) => {
     const chosen = nodes.filter(n => n.selected).map(n => n.id)
@@ -177,7 +177,8 @@ export function Canvas() {
       onPointerDownCapture={e => {
         const p = press.current
         clearTimeout(p.timer)
-        Object.assign(p, { x: e.clientX, y: e.clientY, moved: false, held: false })
+        const now = useStore.getState()
+        Object.assign(p, { x: e.clientX, y: e.clientY, moved: false, held: false, popup: !!(now.edgeOpen || now.menu || now.naming || ctx) })
         // 아이폰은 길게 눌러도 메뉴 이벤트를 보내지 않아 직접 잰다.
         const id = (e.target as HTMLElement).closest('.react-flow__node')?.getAttribute('data-id')
         if (e.pointerType === 'mouse' || !e.isPrimary || !id || (e.target as HTMLElement).closest('input')) return
@@ -211,7 +212,11 @@ export function Canvas() {
         onEdgeContextMenu={(e, l) => { e.preventDefault(); if (!press.current.moved) useStore.setState({ edgeOpen: l.id, menu: null }) }}
         onMoveStart={closeCtx}
         onEdgeClick={(_, e) => useStore.setState({ edgeOpen: e.id })}
-        onPaneClick={() => useStore.setState({ edgeOpen: null, menu: null })}
+        onPaneClick={() => {
+          // 빈 곳을 누르면 열린 창을 모두 닫는다. 메뉴가 떠 있었으면 메뉴만 닫고, 끌었을 때는 그대로 둔다.
+          const { popup, moved } = press.current
+          useStore.setState({ edgeOpen: null, menu: null, ...(popup || moved ? {} : { windows: [] }) })
+        }}
         onPaneContextMenu={e => { e.preventDefault(); useStore.setState({ menu: { sx: e.clientX, sy: e.clientY, ...flow.screenToFlowPosition({ x: e.clientX, y: e.clientY }) } }) }}
         onConnect={c => connect(c.source, c.target)}
         isValidConnection={c => canConnect(c.source, c.target)}
