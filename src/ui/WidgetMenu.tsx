@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
 import { SPEC, WIDGETS, pairings } from '../engine/widgets'
-import { addWidget, useStore } from '../store'
+import { addNote, addWidget, useStore } from '../store'
 import { COLOR, Mini } from './icons'
+import { NotePicks } from './Notes'
 import { matches } from './Palette'
 
 export function WidgetMenu() {
@@ -27,7 +28,7 @@ function Inner() {
     return () => removeEventListener('pointerdown', off, true)
   }, [])
   return (
-    <div className="menu" ref={box} role="dialog" aria-label="위젯 고르기" style={{ left: Math.max(8, Math.min(m.sx, innerWidth - 268)), top: Math.max(8, Math.min(m.sy, innerHeight - 380)) }}
+    <div className="menu" ref={box} role="dialog" aria-label="위젯 고르기" style={{ left: Math.max(8, Math.min(m.sx, innerWidth - 268)), top: Math.max(8, Math.min(m.sy, innerHeight - (from || to ? 380 : 440))) }}
       onKeyDown={e => {
         if (e.key === 'Escape') close()
         else if (e.key === 'ArrowDown') { e.preventDefault(); setAt(Math.min(at + 1, list.length - 1)) }
@@ -42,6 +43,7 @@ function Inner() {
         ))}
         {!list.length && <li className="none">맞는 위젯이 없어요.</li>}
       </ul>
+      {!from && !to && !q && <div className="adds row" role="group" aria-label="메모 종류"><NotePicks pick={k => addNote(k, m.x, m.y)} /></div>}
     </div>
   )
 }

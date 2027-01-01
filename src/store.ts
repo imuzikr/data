@@ -3,6 +3,7 @@ import EngineWorker from './engine/worker?worker&inline'
 import type { FromWorker, GEdge, GNode, Graph, NodeState, Settings, ToWorker } from './engine/types'
 import { freshSettings, SPEC, pairings, whyNot } from './engine/widgets'
 import { uniqueName } from './core/names'
+import { NOTE, readNotes, type Note, type NoteKind } from './core/notes'
 import { EXAMPLES } from './examples'
 import { allFiles, clearStored, download, dropFile, loadLocal, putFile, saveLocal, type StoredFile } from './storage'
 
@@ -10,10 +11,13 @@ export interface Win { id: string; x: number; y: number; w: number; h: number }
 /** 위젯 고르기 메뉴. from/to가 있으면 그 위젯에 이을 수 있는 것만 보여 준다. */
 export interface Menu { sx: number; sy: number; x: number; y: number; from?: string; to?: string }
 
-interface State extends Graph {
+/** 되돌리기가 기억하는 한 장면. 메모는 계산 그래프와 따로 둔다. */
+interface Board extends Graph { notes: Note[] }
+
+interface State extends Board {
   name: string
-  past: Graph[]
-  future: Graph[]
+  past: Board[]
+  future: Board[]
   /** 전체를 새로 불러올 때마다 커진다. 화면 맞춤에 쓴다. */
   loaded: number
   results: Record<string, NodeState>
@@ -21,17 +25,17 @@ interface State extends Graph {
   saved: boolean
   windows: Win[]
   menu: Menu | null
-  /** 캔버스에서 이름을 고치고 있는 위젯 */
+  /** 캔버스에서 이름을 고치고 있는 위젯이나 내용을 고치고 있는 메모 */
   naming: string | null
   edgeOpen: string | null
   toast: { text: string; key: number } | null
-  dialog: 'save' | 'wipe' | null
+  dialog: 'save' | 'wipe' | 'picture' | null
   /** 지우기 전에 저장하려고 연 저장 창인지. 닫으면 지우기 창으로 돌아간다. */
   thenWipe: boolean
 }
 
 export const useStore = create<State>(() => ({
-  name: '', nodes: [], edges: [], past: [], future: [], loaded: 0, results: {}, busy: false, saved: true, windows: [], menu: null, naming: null, edgeOpen: null, toast: null, dialog: null, thenWipe: false,
+  name: '', nodes: [], edges: [], notes: [], past: [], future: [], loaded: 0, results: {}, busy: false, saved: true, windows: [], menu: null, naming: null, edgeOpen: null, toast: null, dialog: null, thenWipe: false,
 }))
 const { getState: get, setState: set } = useStore
 const uid = () => Math.random().toString(36).slice(2, 9)
@@ -54,6 +58,8 @@ function startWorker() {
 }
 const send = (m: ToWorker) => worker.postMessage(m)
 let timer = 0
+/** 위젯이나 연결이 바뀌어 다시 계산해야 하는지. 메모만 고쳤을 때는 계산하지 않는다. */
+let stale = false
 function compute() {
   const { nodes, edges } = get()
   set({ busy: true })
@@ -71,16 +77,19 @@ export function stopCompute() {
 
 let lastKey = ''
 let lastAt = 0
-/** 되돌리기에 남기며 그래프를 바꾼다. key가 같은 연속 변경은 한 번으로 묶는다. */
-function commit(f: (g: Graph) => Graph, key = '') {
-  const { nodes, edges, past } = get()
-  const g = f({ nodes, edges })
-  const merge = key !== '' && key === lastKey && Date.now() - lastAt < 1200
+const board = (): Board => { const { nodes, edges, notes } = get(); return { nodes, edges, notes } }
+/** 되돌리기에 남기며 그래프나 메모를 바꾼다. key가 같은 연속 변경은 한 번으로 묶는다. 메모를 쓰는 동안은 오래 쉬어도 한 번이다. */
+function commit(f: (g: Board) => Partial<Board>, key = '') {
+  const { past } = get()
+  const now = board()
+  const g = { ...now, ...f(now) }
+  const merge = key !== '' && key === lastKey && (key.startsWith('note:') || Date.now() - lastAt < 1200)
   lastKey = key
   lastAt = Date.now()
-  apply(g, { past: merge ? past : [...past.slice(-99), { nodes, edges }], future: [] })
+  apply(g, { past: merge ? past : [...past.slice(-99), now], future: [] })
 }
-function apply(g: Graph, more: Partial<State> = {}) {
+function apply(g: Board, more: Partial<State> = {}) {
+  if (g.nodes !== get().nodes || g.edges !== get().edges) stale = true
   const alive = new Set(g.nodes.map(n => n.id))
   set(s => ({
     ...g, ...more, saved: false,
@@ -89,24 +98,23 @@ function apply(g: Graph, more: Partial<State> = {}) {
     edgeOpen: g.edges.some(e => e.id === s.edgeOpen) ? s.edgeOpen : null,
   }))
   clearTimeout(timer)
-  timer = window.setTimeout(() => { compute(); persist() }, 40)
+  timer = window.setTimeout(() => { if (stale) compute(); stale = false; persist() }, 40)
 }
 function persist() {
-  const { name, nodes, edges } = get()
-  set({ saved: saveLocal(JSON.stringify({ v: 1, name, nodes, edges })) })
+  set({ saved: saveLocal(JSON.stringify({ v: 1, name: get().name, ...board() })) })
 }
 
 export function undo() {
-  const { past, future, nodes, edges } = get()
+  const { past, future } = get()
   if (!past.length) return
   lastKey = ''
-  apply(past[past.length - 1], { past: past.slice(0, -1), future: [{ nodes, edges }, ...future] })
+  apply(past[past.length - 1], { past: past.slice(0, -1), future: [board(), ...future] })
 }
 export function redo() {
-  const { past, future, nodes, edges } = get()
+  const { past, future } = get()
   if (!future.length) return
   lastKey = ''
-  apply(future[0], { past: [...past, { nodes, edges }], future: future.slice(1) })
+  apply(future[0], { past: [...past, board()], future: future.slice(1) })
 }
 
 const cyclic = (edges: GEdge[], from: string, to: string): boolean => to === from || edges.some(e => e.from === to && cyclic(edges, from, e.to))
@@ -157,7 +165,7 @@ export function addWidget(type: string, x: number, y: number, o: { from?: string
   const id = uid()
   const node: GNode = { id, type, x, y, settings: freshSettings(type) }
   commit(g => {
-    let next: Graph = { ...g, nodes: distinct([...g.nodes, node]) }
+    let next: Graph = { edges: g.edges, nodes: distinct([...g.nodes, node]) }
     if (o.from) next = link(next, o.from, id) ?? next
     if (o.to) next = link(next, id, o.to) ?? next
     return next
@@ -176,15 +184,29 @@ export function rename(id: string, title: string, typing = false) {
   const next = name && name !== base ? name : undefined
   if (next !== node.title) commit(g => ({ ...g, nodes: g.nodes.map(n => (n.id === id ? { ...n, title: next } : n)) }), `${id}:title`)
 }
-export const moveNodes = (pos: Map<string, { x: number; y: number }>) => commit(g => ({ ...g, nodes: g.nodes.map(n => ({ ...n, ...pos.get(n.id) })) }))
-export const removeItems = (nodes: string[], edges: string[]) => {
-  if (nodes.length + edges.length) commit(g => ({ nodes: g.nodes.filter(n => !nodes.includes(n.id)), edges: g.edges.filter(e => !edges.includes(e.id) && !nodes.includes(e.from) && !nodes.includes(e.to)) }))
+/* 아래 세 가지는 위젯과 메모의 id를 함께 받는다. 메모만 바뀌면 그래프는 같은 것을 그대로 둬서 다시 계산하지 않는다. */
+const some = <T extends { id: string }>(l: T[], has: (id: string) => boolean, f: (l: T[]) => T[]) => (l.some(n => has(n.id)) ? f(l) : l)
+export const moveNodes = (pos: Map<string, { x: number; y: number }>) => {
+  const go = <T extends GNode | Note>(l: T[]) => some(l, i => pos.has(i), l => l.map(n => ({ ...n, ...pos.get(n.id) })))
+  commit(g => ({ nodes: go(g.nodes), notes: go(g.notes) }))
+}
+export const removeItems = (ids: string[], edges: string[]) => {
+  if (!(ids.length + edges.length)) return
+  const has = (i: string) => ids.includes(i)
+  commit(g => ({
+    nodes: some(g.nodes, has, l => l.filter(n => !has(n.id))),
+    notes: some(g.notes, has, l => l.filter(n => !has(n.id))),
+    edges: g.edges.some(e => edges.includes(e.id) || has(e.from) || has(e.to)) ? g.edges.filter(e => !edges.includes(e.id) && !has(e.from) && !has(e.to)) : g.edges,
+  }))
 }
 export function duplicate(ids: string[]) {
   const map = new Map(ids.map(i => [i, uid()]))
+  const has = (i: string) => map.has(i)
+  const twin = <T extends GNode | Note>(n: T): T => ({ ...structuredClone(n), id: map.get(n.id)!, x: n.x + 40, y: n.y + 60 })
   commit(g => ({
-    nodes: distinct([...g.nodes, ...g.nodes.filter(n => map.has(n.id)).map(n => ({ ...structuredClone(n), id: map.get(n.id)!, x: n.x + 40, y: n.y + 60 }))]),
-    edges: [...g.edges, ...g.edges.filter(e => map.has(e.from) && map.has(e.to)).map(e => ({ ...e, id: uid(), from: map.get(e.from)!, to: map.get(e.to)! }))],
+    nodes: some(g.nodes, has, l => distinct([...l, ...l.filter(n => has(n.id)).map(twin)])),
+    notes: some(g.notes, has, l => [...l, ...l.filter(n => has(n.id)).map(twin)]),
+    edges: !g.edges.some(e => has(e.from) && has(e.to)) ? g.edges : [...g.edges, ...g.edges.filter(e => map.has(e.from) && map.has(e.to)).map(e => ({ ...e, id: uid(), from: map.get(e.from)!, to: map.get(e.to)! }))],
   }))
 }
 export function rewire(id: string, out: string, inp: string) {
@@ -194,6 +216,21 @@ export function rewire(id: string, out: string, inp: string) {
     return { ...g, edges: g.edges.filter(x => x === e || many || !(x.to === e.to && x.in === inp)).map(x => (x === e ? { ...x, out, in: inp } : x)) }
   })
 }
+
+/* ── 메모 ────────────────────────────────────────── */
+
+/** 메모를 놓고 바로 쓸 수 있게 연다. box가 있으면 그 자리를 감싼다. 없으면 (x, y)가 가운데다. */
+export function addNote(kind: NoteKind, x: number, y: number, box?: { x: number; y: number; w: number; h: number }) {
+  const { size: [w, h], color } = NOTE[kind]
+  const at = box ?? { x: Math.round(x - w / 2), y: Math.round(y - h / 2), w, h }
+  // 같은 자리에 잇달아 놓으면 뒤의 것이 앞의 것을 가리므로 조금씩 비켜 놓는다.
+  while (get().notes.some(n => Math.abs(n.x - at.x) < 12 && Math.abs(n.y - at.y) < 12)) { at.x += 26; at.y += 26 }
+  const id = uid()
+  commit(g => ({ notes: [...g.notes, { id, kind, ...at, color, text: '', ...(kind === 'question' ? { answer: '' } : {}) }] }))
+  set({ naming: id, menu: null, edgeOpen: null })
+  return id
+}
+export const editNote = (id: string, patch: Partial<Note>, key = '') => commit(g => ({ notes: g.notes.map(n => (n.id === id ? { ...n, ...patch } : n)) }), key)
 
 /* ── 창, 메뉴, 알림 ──────────────────────────────── */
 
@@ -241,15 +278,16 @@ export async function openDataFile(nodeId: string, file: File) {
   } catch (e) { toast((e as Error).message || '파일을 읽지 못했습니다.') }
 }
 
-function load(p: { name: string } & Graph) {
+type Project = { name: string; notes?: Note[] } & Graph
+function load(p: Project) {
   lastKey = ''
-  apply({ nodes: distinct(p.nodes), edges: p.edges }, { name: p.name, past: [], future: [], windows: [], results: {}, menu: null, naming: null, loaded: get().loaded + 1 })
+  apply({ nodes: distinct(p.nodes), edges: p.edges, notes: p.notes ?? [] }, { name: p.name, past: [], future: [], windows: [], results: {}, menu: null, naming: null, loaded: get().loaded + 1 })
 }
 /** 새로 불러오기 전에 지금 작업을 한 번 되돌릴 수 있게 남겨 둔다. */
-function replace(p: { name: string } & Graph) {
-  const { nodes, edges } = get()
+function replace(p: Project) {
+  const old = board()
   load(p)
-  if (nodes.length) set({ past: [{ nodes, edges }] })
+  if (old.nodes.length + old.notes.length) set({ past: [old] })
 }
 export const loadExample = (i: number) => replace({ name: EXAMPLES[i].name, ...EXAMPLES[i].graph() })
 export const newProject = () => replace({ name: '새 분석', nodes: [], edges: [] })
@@ -263,7 +301,7 @@ function cleanSettings(type: string, s: unknown): Settings {
   return d
 }
 
-function check(p: any): { name: string; files: StoredFile[] } & Graph {
+function check(p: any): { name: string; files: StoredFile[] } & Board {
   const bad = new Error('데이터 스튜디오 작업 파일이 아니거나 내용이 손상되었습니다.')
   if (p?.v !== 1 || !Array.isArray(p.nodes) || !Array.isArray(p.edges)) throw bad
   const nodes: GNode[] = p.nodes.filter((n: any) => typeof n?.id === 'string' && Object.hasOwn(SPEC, n.type) && Number.isFinite(n.x) && Number.isFinite(n.y))
@@ -276,16 +314,16 @@ function check(p: any): { name: string; files: StoredFile[] } & Graph {
     edges.push({ id: String(e.id), from: e.from, to: e.to, out: e.out, in: e.in })
   }
   const kept = Array.isArray(p.files) ? p.files.filter((f: any) => typeof f?.id === 'string' && typeof f.name === 'string' && typeof f.text === 'string') : []
-  return { name: String(p.name || '불러온 분석'), nodes, edges, files: kept }
+  return { name: String(p.name || '불러온 분석'), nodes, edges, notes: readNotes(p.notes, type.keys()), files: kept }
 }
 
 /** 지금 작업이 쓰는 데이터 파일 */
 export const dataInUse = () => [...new Set(get().nodes.flatMap(n => files.get(n.settings.fileId) ?? []))]
 /** 작업 파일의 내용. 데이터를 빼면 파일 번호도 지워서, 같은 브라우저에서 열어도 원본이 저절로 이어지지 않는다. */
 export function projectText(data: boolean) {
-  const { name, nodes, edges } = get()
+  const { name, nodes, edges, notes } = get()
   const bare = (n: GNode) => (n.settings.fileId === undefined ? n : { ...n, settings: { ...n.settings, fileId: undefined } })
-  return JSON.stringify({ v: 1, name, nodes: data ? nodes : nodes.map(bare), edges, files: data ? dataInUse() : [] })
+  return JSON.stringify({ v: 1, name, nodes: data ? nodes : nodes.map(bare), edges, notes, files: data ? dataInUse() : [] })
 }
 export async function saveProject(data = true) {
   const r = await download(`${safeName(get().name || '분석')}${data ? '' : ' (과정만)'}.dstudio`, projectText(data), 'application/json')
@@ -304,11 +342,12 @@ export async function openProject(file: File) {
 function forget() {
   era++
   clearTimeout(timer)
+  stale = false
   lastKey = ''
   worker.terminate()
   files.clear()
   version++
-  set(s => ({ name: '새 분석', nodes: [], edges: [], past: [], future: [], results: {}, windows: [], menu: null, naming: null, edgeOpen: null, dialog: null, thenWipe: false, busy: false, saved: false, loaded: s.loaded + 1 }))
+  set(s => ({ name: '새 분석', nodes: [], edges: [], notes: [], past: [], future: [], results: {}, windows: [], menu: null, naming: null, edgeOpen: null, dialog: null, thenWipe: false, busy: false, saved: false, loaded: s.loaded + 1 }))
   startWorker()
 }
 // 다른 탭이 옛 작업을 다시 저장하면 지운 것이 되살아나므로 함께 비운다.

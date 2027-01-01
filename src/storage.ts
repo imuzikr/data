@@ -48,7 +48,7 @@ export async function clearStored(): Promise<boolean> {
 const hosted: { use(n: string): Promise<any> } | undefined = (window as any).claude
 const hostSave = hosted?.use ? hosted.use('downloads').catch(() => null) : null
 
-export async function download(filename: string, data: string, type: string): Promise<'ok' | 'cancel' | 'blocked'> {
+export async function download(filename: string, data: string | Blob, type: string): Promise<'ok' | 'cancel' | 'blocked'> {
   if (hostSave) {
     const d = await Promise.race([hostSave, new Promise<null>(r => setTimeout(() => r(null), 4000))])
     if (!d) return 'blocked'

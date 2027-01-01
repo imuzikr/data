@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { BookOpen, ChevronDown, EllipsisVertical, FilePlus2, FolderOpen, Redo2, Save, Undo2, CircleStop } from 'lucide-react'
 import { EXAMPLES } from '../examples'
 import { loadExample, newProject, openProject, redo, setName, stopCompute, undo, useStore } from '../store'
-import { askSave, askWipe } from './Dialogs'
+import { askPicture, askSave, askWipe } from './Dialogs'
 
 /** 눌러서 여는 목록. 바깥을 누르거나 Esc를 누르면 닫힌다. */
 function Drop({ label, face, children }: { label: string; face: ReactNode; children: (close: () => void) => ReactNode }) {
@@ -22,7 +22,7 @@ export function TopBar() {
   const { name, past, future, busy, saved } = useStore()
   const file = useRef<HTMLInputElement>(null)
   return (
-    <header className="top">
+    <header className="topbar">
       <h1 aria-label="데이터 스튜디오">
         <svg width="34" height="26" viewBox="0 0 34 26" aria-hidden="true">
           <path d="M8 18C17 18 17 8 26 8" fill="none" stroke="#fff" strokeWidth="2.6" />
@@ -42,8 +42,9 @@ export function TopBar() {
         <button aria-label="새로" onClick={newProject} title="빈 캔버스에서 시작"><FilePlus2 size={18} /><span>새로</span></button>
         <button aria-label="열기" onClick={() => file.current!.click()} title="저장한 작업 열기"><FolderOpen size={18} /><span>열기</span></button>
         <button aria-label="저장" className="main" onClick={askSave} title="파일로 저장 (Ctrl+S)"><Save size={18} /><span>저장</span></button>
-        <Drop label="더 보기" face={<EllipsisVertical size={19} />}>{close =>
-          <li><button onClick={() => { close(); askWipe() }}><b>이 기기에서 작업 지우기</b><small>여러 사람이 쓰는 크롬북에서, 다 쓴 뒤에 누르세요.</small></button></li>}</Drop>
+        <Drop label="더 보기" face={<EllipsisVertical size={19} />}>{close => <>
+          <li><button onClick={() => { close(); askPicture() }}><b>그림으로 저장</b><small>캔버스를 PNG 그림으로 만들어요. 보고서나 발표에 넣기 좋아요.</small></button></li>
+          <li><button onClick={() => { close(); askWipe() }}><b>이 기기에서 작업 지우기</b><small>여러 사람이 쓰는 크롬북에서, 다 쓴 뒤에 누르세요.</small></button></li></>}</Drop>
         <input ref={file} type="file" accept=".dstudio,.ieum,.json" hidden onChange={e => { const f = e.target.files?.[0]; if (f) void openProject(f); e.target.value = '' }} />
       </nav>
     </header>
