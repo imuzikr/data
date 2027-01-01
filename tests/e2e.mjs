@@ -157,6 +157,13 @@ await page.locator('.pop button', { hasText: '전체 데이터' }).click()
 await page.getByRole('button', { name: '전체 데이터, 150행' }).waitFor()
 await node('데이터 표').locator('img[data-state=ready]').waitFor()
 assert.ok(await page.locator('img.ds-widget').evaluateAll(l => l.every(i => i.complete && i.naturalWidth > 0)))
+
+// 어두운 화면을 쓰는 휴대전화에서도 캔버스는 희고, 위젯 단추는 위젯 상자가 열리는 왼쪽에 있다.
+await page.emulateMedia({ colorScheme: 'dark' })
+await page.setViewportSize({ width: 719, height: 330 })
+assert.equal(await page.locator('.react-flow').evaluate(e => getComputedStyle(e).backgroundColor), 'rgb(255, 255, 255)')
+const opener = await page.locator('.palette-open').boundingBox(), tools = await page.locator('.zoom').boundingBox()
+assert.ok(opener.x + opener.width < tools.x)
 assert.deepEqual(problems, [])
 await browser.close()
 console.log('통과')
