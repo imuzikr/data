@@ -60,6 +60,12 @@ export function SamplerView({ id, s, view }: ViewProps) {
   )
 }
 
+/** 분홍이 데이터, 옅은 분홍이 추가 데이터 */
+const art = (d: [number, number, number, number, number][]) => <svg width="40" height="34" viewBox="0 0 40 34" aria-hidden="true">{d.map(([x, y, w, h, o], i) => <rect key={i} x={x} y={y} width={w} height={h} rx="3" fill="var(--c)" opacity={o} />)}</svg>
+const WAY: [string, string, string, ReactNode][] = [
+  ['side', '옆으로 붙이기', '같은 행끼리 짝지어 열을 늘려요 (Merge)', art([[2, 4, 17, 26, 1], [21, 4, 17, 26, .4]])],
+  ['stack', '아래로 이어 붙이기', '같은 열끼리 맞춰 행을 늘려요 (Concatenate)', art([[6, 2, 28, 14, 1], [6, 18, 28, 14, .4]])],
+]
 const MERGE: [string, string, string][] = [
   ['left', '추가 데이터의 열 붙이기', '데이터의 행은 그대로 두고, 맞는 값을 옆에 붙입니다'],
   ['inner', '양쪽에 다 있는 행만 남기기', '짝이 없는 행은 뺍니다'],
@@ -70,8 +76,26 @@ export function MergeView({ id, s, view }: ViewProps) {
   const pairs: Pair[] = view.pairs
   const put = (i: number, k: 0 | 1, v: string) => set({ on: pairs.map((p, j) => (j === i ? (k ? [p[0], v] : [v, p[1]]) : p)) })
   const list = (k: 0 | 1, now: string): [string, string][] => [[ROW, '행 번호'], ...(now && !view.names[k].includes(now) ? [[now, `${now} (없음)`] as [string, string]] : []), ...view.names[k].map((n: string) => [n, n] as [string, string])]
+  const way = <div className="ways" role="group" aria-label="합치는 방향">{WAY.map(([v, name, about, art]) => (
+    <button key={v} aria-pressed={s.way === v} onClick={() => set({ way: v })}>{art}<span><b>{name}</b><small>{about}</small></span></button>
+  ))}</div>
+  if (s.way === 'stack') return (
+    <div className="body">
+      {way}
+      <Seg label="남길 열" value={s.columns} options={[['all', '모든 열'], ['both', '모두에 다 있는 열만']]} onChange={columns => set({ columns })} />
+      <Check label="어느 데이터에서 왔는지 ‘출처’ 열 더하기" on={s.source} set={source => set({ source })} />
+      {view.problem ? <p className="alert">{view.problem}</p> : view.sizes && <>
+        <p className="lead">{view.sizes.map((n: number) => `${n.toLocaleString()}행`).join(' + ')} = <b>{view.table.n.toLocaleString()}행</b>. 연결선을 더 이으면 세 개 이상도 쌓을 수 있어요.</p>
+        {view.partial.length > 0 && <p className="note">이름이 같은 열끼리 맞췄어요. 한쪽에만 있는 열은 {s.columns === 'all' ? '빈칸을 두고 남겼어요' : '뺐어요'}: {view.partial.join(', ')}</p>}
+        {view.changed.length > 0 && <p className="note">데이터마다 종류(숫자, 범주, 글자)가 달라서 글자로 맞춘 열이 있어요: {view.changed.join(', ')}</p>}
+        <Grid t={view.table} />
+      </>}
+    </div>
+  )
   return (
     <div className="body">
+      {way}
+      {view.extras > 1 && <p className="note">옆으로 붙이기는 추가 데이터를 하나만 써요. 먼저 이은 것만 붙였습니다.</p>}
       <Choices label="합치는 방법" value={s.mode} list={MERGE} onChange={mode => set({ mode })} />
       <div className="field"><span>짝을 맞출 기준</span>
         <ul className="pairs">{pairs.map((p, i) => (

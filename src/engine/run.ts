@@ -1,8 +1,10 @@
 import { buildTable, catCol, features, numCol, parseDelimited, rowsById, takeRows, target, type Column, type Table } from '../core/table'
-import { correlations, dropUnused, focusPair, impute, merge, plainTable, sample, textCol } from '../core/ops'
+import { correlations, dropUnused, focusPair, impute, merge, plainTable, sample, stack, textCol } from '../core/ops'
+import { uniqueName } from '../core/names'
 import { DATASETS } from '../datasets'
 import { evaluate, classScores, regScores, type EvalResult } from '../ml/evaluate'
 import { kmeans } from '../ml/kmeans'
+import { pca } from '../ml/pca'
 import { predict, train, type Learner, type Model } from '../ml/models'
 import type { Condition, Payload, RunResult, Settings } from './types'
 
@@ -70,9 +72,15 @@ export function run(type: string, title: string, s: Settings, inp: Inputs, files
     case 'merge': {
       const a = table(), b = inp.extra[0] as Table
       const names = [a, b].map(t => t.cols.map(c => c.name))
+      if (s.way === 'stack') {
+        try {
+          const { table: out, ...r } = stack([a, ...(inp.extra as Table[])], s.columns, s.source)
+          return { outputs: { data: out }, view: { names, pairs: s.on, table: out, ...r }, summary: shape(out) }
+        } catch (e) { return { outputs: {}, view: { names, pairs: s.on, problem: (e as Error).message }, summary: '이어 붙일 수 없어요' } }
+      }
       try {
         const { table: out, ...r } = merge(a, b, s.mode, s.on)
-        return { outputs: { data: out }, view: { names, table: out, left: a.n, right: b.n, ...r }, summary: shape(out) }
+        return { outputs: { data: out }, view: { names, table: out, left: a.n, right: b.n, extras: inp.extra.length, ...r }, summary: shape(out) }
       } catch (e) {
         // 기준 열을 다시 고를 수 있도록 창은 열어 둔다.
         return { outputs: {}, view: { names, pairs: s.on, problem: (e as Error).message }, summary: '기준 열을 확인해 주세요' }
@@ -105,16 +113,34 @@ export function run(type: string, title: string, s: Settings, inp: Inputs, files
       const centers = plainTable('묶음의 중심', [catCol('묶음', cats.map((_, i) => i), cats, 'meta'), ...r.names.map((n, j) => numCol(n === '묶음' ? '묶음 (2)' : n, r.centers.map(c => c[j])))])
       return { outputs: { data: { ...t, cols: [...t.cols, catCol(name, r.label, cats, 'meta')] }, centers }, view: { ...r, label: undefined }, summary: `${r.k}개로 묶음 · 실루엣 ${r.scores.find(x => x.k === r.k)!.silhouette.toFixed(2)}` }
     }
+    case 'pca': {
+      const t = table()
+      const r = pca(t, s.scale)
+      const k = Math.min(s.k, r.names.length)
+      const taken = new Set(t.cols.map(c => c.name))
+      const names = r.ratio.map((_, i) => uniqueName(`주성분 ${i + 1}`, taken))
+      const axes = (role: 'feature' | 'meta') => r.scores.slice(0, k).map((v, i) => numCol(names[i], v, role))
+      const weights = plainTable('주성분 무게', [textCol('특성', r.names), ...names.slice(0, k).map((n, i) => numCol(n, r.loadings[i]))])
+      const kept = r.ratio.slice(0, k).reduce((a, b) => a + b, 0)
+      return {
+        outputs: { data: { ...t, cols: [...axes('feature'), ...t.cols.filter(c => c.role !== 'feature')] }, all: { ...t, cols: [...t.cols, ...axes('meta')] }, table: weights },
+        view: { k, names: r.names, ratio: r.ratio, loadings: r.loadings, skipped: r.skipped }, summary: `${r.names.length}개를 ${k}개로 · 정보 ${(kept * 100).toFixed(0)}% 유지`,
+      }
+    }
     case 'tree':
+    case 'forest':
     case 'knn':
+    case 'bayes':
     case 'logistic':
-    case 'linear': {
+    case 'linear':
+    case 'svm':
+    case 'neural': {
       const learner = { algo: type, name: title, ...s } as Learner
       const t = inp.data?.[0] as Table | undefined
       if (!t) return { outputs: { learner }, view: {}, summary: '학습기 준비됨' }
       const m = train(learner, t)
-      const summary = m.algo === 'tree' ? `잎 ${m.leaves}개 · 깊이 ${m.depth}` : `${m.trainedOn.toLocaleString()}행으로 학습`
-      return { outputs: { learner, model: m }, view: { model: m.algo === 'knn' ? { ...m, X: undefined, y: undefined } : m }, summary }
+      const summary = m.algo === 'tree' ? `잎 ${m.leaves}개 · 깊이 ${m.depth}` : m.algo === 'forest' ? `나무 ${m.roots.length}그루로 학습` : m.algo === 'svm' ? `서포트 벡터 ${m.supports.reduce((a, b) => a + b, 0).toLocaleString()}개` : `${m.trainedOn.toLocaleString()}행으로 학습`
+      return { outputs: { learner, model: m }, view: { model: slim(m) }, summary }
     }
     case 'treeview': {
       const m = inp.model[0] as Model
@@ -184,6 +210,14 @@ function unique<T extends { name: string }>(list: T[]): T[] {
     seen.set(x.name, k)
     return k > 1 ? { ...x, name: `${x.name} (${k})` } : x
   })
+}
+
+/** 화면에서 쓰지 않는 큰 덩어리는 보내지 않는다. */
+function slim(m: Model) {
+  if (m.algo === 'knn') return { ...m, X: undefined, y: undefined }
+  if (m.algo === 'forest') return { ...m, roots: undefined, trees: m.roots.length }
+  if (m.algo === 'svm') return { ...m, sv: undefined, machines: undefined }
+  return m
 }
 
 /** 모델이 아는 범주 번호로 바꾼 정답. 모르는 범주는 -1, 정답 열이 없으면 null. */

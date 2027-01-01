@@ -142,6 +142,14 @@ await says('데이터 합치기', /^120행/)
 await node('데이터 합치기').dblclick()
 await page.locator('.win').getByRole('radio', { name: /모든 행 남기기/ }).click()
 await says('데이터 합치기', /^344행/)
+// 같은 위젯에서 아래로 이어 붙이기로 바꾸고 세 번째 데이터도 쌓는다.
+await page.locator('.win').getByRole('button', { name: /아래로 이어 붙이기/ }).click()
+await says('데이터 합치기', /^464행/)
+await page.locator('.head button', { hasText: '출처' }).waitFor()
+await close()
+await link('예제 데이터', '데이터 합치기')
+await says('데이터 합치기', /^808행/)
+await node('데이터 합치기').dblclick()
 await close()
 
 // 연결선은 무엇이 얼마나 흐르는지, 비어 있으면 할 일을 알려 준다. 위젯 그림은 데이터가 준비되면 바뀐다.
@@ -296,6 +304,30 @@ assert.equal(await page.locator('.tr:not(.head)').first().locator('.miss .bad').
 // 줄마다 열의 위치가 같아야 한다.
 assert.equal(new Set(await page.locator('.tr').evaluateAll(l => l.map(r => Math.round(r.children[4].getBoundingClientRect().left)))).size, 1)
 await close()
+
+// 새 모델 네 가지를 함께 평가하고, 주성분을 산점도로 본다.
+await page.getByRole('button', { name: '새로' }).click()
+await add('예제 데이터', 40, 200)
+await add('모델 평가', 480, 200)
+await link('예제 데이터', '모델 평가')
+for (const [i, n] of ['랜덤 포레스트', '나이브 베이즈', 'SVM', '신경망'].entries()) { await add(n, 260, 20 + i * 125); await link(n, '모델 평가') }
+await says('모델 평가', /^최고 정확도 9\d/)
+await node('모델 평가').dblclick()
+await page.locator('.scores tbody tr').nth(3).waitFor()
+await close()
+for (const [n, shows] of [['랜덤 포레스트', '특성 중요도'], ['나이브 베이즈', '특성을 보기 전의 확률'], ['SVM', '서포트 벡터'], ['신경망', '틀린 정도']]) {
+  await link('예제 데이터', n)
+  await says(n, /학습|서포트 벡터/)
+  await node(n).locator('.ball').dblclick()
+  await page.locator('.win').getByText(shows).first().waitFor()
+  await close()
+}
+await add('주성분 분석', 40, 420)
+await link('예제 데이터', '주성분 분석')
+await says('주성분 분석', /^4개를 2개로 · 정보 96% 유지/)
+await add('산점도', 480, 420)
+await link('주성분 분석', '산점도')
+await says('산점도', /150행/)
 
 // 어두운 화면을 쓰는 휴대전화에서도 캔버스는 희고, 위젯 단추는 위젯 상자가 열리는 왼쪽에 있다.
 await page.emulateMedia({ colorScheme: 'dark' })

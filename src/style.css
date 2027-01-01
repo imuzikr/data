@@ -258,3 +258,13 @@ output { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums
 .tr .pred > div, .tr .miss > div { position: relative; height: 22px; line-height: 19px; margin-top: -1px; } .tr .pred s { text-decoration: none; color: #5d6479; } .tr .pred b { font-weight: 620; }
 .tr u { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; display: flex; border-radius: 2px; overflow: hidden; text-decoration: none; } .tr u i { display: block; flex: none; height: 3px; margin: 0; border-radius: 0; }
 .tr > span.miss, .tr > span.plain { text-align: right; } .tr .miss u i { background: #e0705f; } .tr .miss .bad { color: #c2301f; font-weight: 650; }
+
+/* 나이브 베이즈, 신경망, 주성분 분석 */
+.formula { text-align: center; font-weight: 600; word-break: keep-all; }
+.bells line, .net.loss line { stroke: #e8eaef; } .bells text, .net text { font-size: 12.5px; fill: var(--soft); } .bells svg, .net svg { display: block; } .bells .legend { padding: 4px 0 0; } .bells .legend small { color: var(--soft); font-weight: 450; }
+.net text { fill: var(--ink); font-weight: 550; } .net .more { fill: var(--soft); font-weight: 450; font-size: 11.5px; } .net .plus { color: #1f6fbf; } .net .minus { color: #c2301f; } .net.loss path { fill: none; stroke: #7a5bd0; stroke-width: 2.5; stroke-linejoin: round; }
+.kscore u { min-width: 0; }
+
+/* 데이터 합치기: 옆으로, 아래로 */
+.ways { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; } .ways button { display: flex; align-items: center; gap: 12px; padding: 11px 13px; border: 1.5px solid var(--line); border-radius: 14px; text-align: left; word-break: keep-all; } .ways button:hover { border-color: #b9bfcc; } .ways button[aria-pressed=true] { border-color: var(--c); background: color-mix(in srgb, var(--c) 6%, #fff); }
+.ways svg { flex: none; } .ways b { display: block; font-weight: 640; } .ways small { color: var(--soft); font-size: 12.5px; line-height: 1.4; display: block; } @media (max-width: 560px) { .ways { grid-template-columns: 1fr; } }

@@ -1,11 +1,19 @@
+import { rng } from '../core/stats'
 import { takeRows, type Table } from '../core/table'
+import { bayesProba, fitBayes, type BayesFit } from './bayes'
 import { encode, fitEncoder, knownRows, needTarget, type Encoder, type TargetInfo } from './encode'
+import { fitNeural, forward, room, type NeuralFit, type NeuralSettings } from './neural'
+import { decide, fitSvm, svmProba, type SvmFit, type SvmSettings } from './svm'
 
 export type Learner =
   | { algo: 'tree'; name: string; maxDepth: number; minLeaf: number; minSplit: number; majority: number }
   | { algo: 'knn'; name: string; k: number; metric: 'euclidean' | 'manhattan' | 'chebyshev'; weights: 'uniform' | 'distance'; scale?: boolean }
   | { algo: 'logistic'; name: string; C: number }
   | { algo: 'linear'; name: string; alpha: number; reg?: '' | 'none' | 'l2' | 'l1' }
+  | ({ algo: 'svm'; name: string } & SvmSettings)
+  | { algo: 'forest'; name: string; trees: number; maxDepth: number; minLeaf: number; /** 0이면 자동 */ mtry: number }
+  | { algo: 'bayes'; name: string }
+  | ({ algo: 'neural'; name: string } & NeuralSettings)
 
 export interface TreeNode {
   n: number
@@ -23,7 +31,20 @@ export type Model = Base & (
   | { algo: 'knn'; X: Float64Array; y: Float64Array; k: number; metric: string; weights: string }
   | { algo: 'logistic'; W: number[][] }
   | { algo: 'linear'; coef: number[]; intercept: number; r2: number }
+  | ({ algo: 'svm' } & SvmFit)
+  | ({ algo: 'forest' } & Forest)
+  | ({ algo: 'bayes' } & BayesFit)
+  | ({ algo: 'neural' } & NeuralFit)
 )
+
+export interface Forest {
+  roots: TreeNode[]
+  mtry: number
+  /** 특성마다 답을 가르는 데 이바지한 몫. 모두 더하면 1이다. */
+  importance: { name: string; share: number }[]
+  /** 나무마다 뽑히지 않은 행으로 매긴 점수. 분류는 정확도, 회귀는 R² */
+  oob: number | null
+}
 
 /** 분류면 확률까지, 회귀면 값만 채운다. */
 export interface Prediction { value: Float64Array; proba: Float64Array[] }
@@ -32,20 +53,26 @@ export function train(l: Learner, data: Table): Model {
   const ty = needTarget(data)
   if (l.algo === 'logistic' && ty.kind !== 'cat') throw new Error(`로지스틱 회귀는 범주를 맞힙니다. 목표 "${ty.name}"의 값은 숫자이므로 선형 회귀나 결정 트리를 써 보세요.`)
   if (l.algo === 'linear' && ty.kind !== 'num') throw new Error(`선형 회귀는 숫자를 맞힙니다. 목표 "${ty.name}"의 값은 범주이므로 로지스틱 회귀나 결정 트리를 써 보세요.`)
+  if (l.algo === 'bayes' && ty.kind !== 'cat') throw new Error(`나이브 베이즈는 범주를 맞힙니다. 목표 "${ty.name}"의 값은 숫자이므로 선형 회귀나 랜덤 포레스트를 써 보세요.`)
   const t = takeRows(data, knownRows(ty))
   if (t.n < 2) throw new Error('목표 값이 있는 행이 두 개 이상 필요합니다.')
   const y = needTarget(t).num
   if (ty.kind === 'cat' && new Set(y).size < 2) throw new Error(`목표 "${ty.name}"에 범주가 한 종류뿐이라 학습할 수 없습니다.`)
-  const encoder = fitEncoder(t, (l.algo === 'knn' && l.scale !== false) || l.algo === 'logistic')
+  const encoder = fitEncoder(t, (l.algo === 'knn' && l.scale !== false) || l.algo === 'logistic' || l.algo === 'svm' || l.algo === 'neural')
   const X = encode(encoder, t)
   const p = encoder.names.length
   const info: TargetInfo = { name: ty.name, kind: ty.kind as 'num' | 'cat', cats: ty.cats }
   const base = { name: l.name, encoder, target: info, trainedOn: t.n }
+  const K = ty.kind === 'cat' ? ty.cats.length : 0
   switch (l.algo) {
-    case 'tree': return { ...base, algo: 'tree', ...growTree(X, y, p, ty.kind === 'cat' ? ty.cats.length : 0, l) }
+    case 'tree': return { ...base, algo: 'tree', ...growTree(X, y, p, K, l, ranks(X, y.length, p)) }
     case 'knn': return { ...base, algo: 'knn', X, y, k: Math.min(l.k, t.n), metric: l.metric, weights: l.weights }
     case 'logistic': return { ...base, algo: 'logistic', W: fitLogistic(X, y, p, ty.cats.length, l.C) }
     case 'linear': return { ...base, algo: 'linear', ...fitLinear(X, y, p, l.reg === 'none' ? 0 : l.alpha, l.reg === 'l1') }
+    case 'svm': return { ...base, algo: 'svm', ...fitSvm(X, y, p, K, l) }
+    case 'forest': return { ...base, algo: 'forest', ...growForest(X, y, encoder, K, l) }
+    case 'bayes': return { ...base, algo: 'bayes', ...fitBayes(X, y, encoder, K) }
+    case 'neural': return { ...base, algo: 'neural', ...fitNeural(X, y, p, K, l) }
   }
 }
 
@@ -60,11 +87,11 @@ export function predict(m: Model, t: Table): Prediction {
     for (let k = 0; k < K; k++) { proba[k][i] = dist[k]; if (dist[k] > dist[best]) best = k }
     value[i] = best
   }
+  const H = m.algo === 'neural' ? room(m.sizes) : []
   for (let i = 0; i < t.n; i++) {
     const o = i * p
     if (m.algo === 'tree') {
-      let nd = m.root
-      while (nd.left) nd = X[o + nd.feature!] <= nd.threshold! ? nd.left : nd.right!
+      const nd = fall(m.root, X, o)
       if (K) put(i, nd.dist.map(c => c / nd.n))
       else value[i] = nd.dist[0]
     } else if (m.algo === 'linear') {
@@ -72,6 +99,20 @@ export function predict(m: Model, t: Table): Prediction {
       for (let j = 0; j < p; j++) s += m.coef[j] * X[o + j]
       value[i] = s
     } else if (m.algo === 'logistic') put(i, softmax(m.W, X, o, p))
+    else if (m.algo === 'bayes') put(i, bayesProba(m, X, o))
+    else if (m.algo === 'neural') {
+      const z = forward(m, X, o, K, H)
+      if (K) put(i, Array.from(z))
+      else value[i] = m.y[0] + m.y[1] * z[0]
+    } else if (m.algo === 'svm') {
+      const d = decide(m, X, o, p)
+      if (K) put(i, svmProba(m, d, K))
+      else value[i] = m.y[0] + m.y[1] * d[0]
+    } else if (m.algo === 'forest') {
+      const s = vote(m.roots, X, o, K)
+      if (K) put(i, s)
+      else value[i] = s[0]
+    }
     else {
       const near = nearest(m, X, o, p)
       const w = near.map(e => (m.weights === 'distance' ? (near[0].d === 0 ? +(e.d === 0) : 1 / e.d) : 1))
@@ -88,10 +129,31 @@ export function predict(m: Model, t: Table): Prediction {
 
 /* ── 결정 트리(CART) ─────────────────────────────── */
 
-function growTree(X: Float64Array, y: Float64Array, p: number, K: number, l: Extract<Learner, { algo: 'tree' }>) {
+const fall = (nd: TreeNode, X: Float64Array, o: number) => {
+  while (nd.left) nd = X[o + nd.feature!] <= nd.threshold! ? nd.left : nd.right!
+  return nd
+}
+
+/** 열마다 값 순서로 매긴 줄과, 그 줄의 몇 번째인지. 한 번만 정렬해 두고 모든 마디에서 다시 쓴다. */
+interface Ranks { row: Int32Array[]; at: Int32Array[] }
+function ranks(X: Float64Array, n: number, p: number): Ranks {
+  const row: Int32Array[] = [], at: Int32Array[] = []
+  for (let f = 0; f < p; f++) {
+    const r = Int32Array.from({ length: n }, (_, i) => i).sort((a, b) => X[a * p + f] - X[b * p + f])
+    const q = new Int32Array(n)
+    r.forEach((v, i) => { q[v] = i })
+    row.push(r); at.push(q)
+  }
+  return { row, at }
+}
+
+interface Growth { maxDepth: number; minLeaf: number; minSplit: number; majority: number }
+/** sub를 주면 그 행들로만, 마디마다 mtry개의 특성만 살펴보며 키운다. gains에는 특성마다 줄인 불순도를 더한다. */
+function growTree(X: Float64Array, y: Float64Array, p: number, K: number, l: Growth, rank: Ranks, sub?: { rows: Int32Array; mtry: number; rand: () => number; gains: Float64Array }) {
   let leaves = 0
   let depth = 0
   const minLeaf = Math.max(1, l.minLeaf)
+  const cols = Array.from({ length: p }, (_, i) => i)
   const summary = (rows: Int32Array): number[] => {
     if (K) { const c = new Array<number>(K).fill(0); for (const r of rows) c[y[r]]++; return c }
     let s = 0, q = 0
@@ -123,10 +185,19 @@ function growTree(X: Float64Array, y: Float64Array, p: number, K: number, l: Ext
     const parent = K ? dist.reduce((s, c) => s + c * c, 0) / n : dist[0] ** 2 * n
     let best: { f: number; t: number } | null = null
     let gain = parent + 1e-9 * Math.max(1, Math.abs(parent))
+    const before = gain
     const order = new Int32Array(n)
-    for (let f = 0; f < p; f++) {
-      order.set(rows)
-      order.sort((a, b) => X[a * p + f] - X[b * p + f])
+    let tried = 0
+    for (let c = 0; c < p; c++) {
+      // 쓸모 있는 특성을 하나도 못 찾았으면 mtry개를 넘겨서도 찾는다.
+      if (sub && tried >= sub.mtry && best) break
+      if (sub) { const r = c + Math.floor(sub.rand() * (p - c)); [cols[c], cols[r]] = [cols[r], cols[c]] }
+      const f = cols[c]
+      tried++
+      const { [f]: place } = rank.at, { [f]: back } = rank.row
+      for (let i = 0; i < n; i++) order[i] = place[rows[i]]
+      order.sort()
+      for (let i = 0; i < n; i++) order[i] = back[order[i]]
       const left = new Float64Array(K || 1)
       const right = K ? Float64Array.from(dist) : Float64Array.of(dist[0] * n)
       for (let i = 0; i < n - 1; i++) {
@@ -141,10 +212,62 @@ function growTree(X: Float64Array, y: Float64Array, p: number, K: number, l: Ext
         if (g > gain) { gain = g; best = { f, t: (a + b) / 2 } }
       }
     }
+    if (sub && best) sub.gains[(best as { f: number }).f] += gain - before
     return best
   }
-  const root = grow(Int32Array.from({ length: y.length }, (_, i) => i), 0)
+  const root = grow(sub?.rows ?? Int32Array.from({ length: y.length }, (_, i) => i), 0)
   return { root, leaves, depth }
+}
+
+/* ── 랜덤 포레스트 ───────────────────────────────── */
+
+/** 나무들의 범주별 비율(회귀면 평균)을 고르게 평균 낸다. */
+function vote(roots: TreeNode[], X: Float64Array, o: number, K: number): number[] {
+  const s = new Array<number>(K || 1).fill(0)
+  for (const r of roots) {
+    const nd = fall(r, X, o)
+    if (K) for (let k = 0; k < K; k++) s[k] += nd.dist[k] / nd.n / roots.length
+    else s[0] += nd.dist[0] / roots.length
+  }
+  return s
+}
+
+function growForest(X: Float64Array, y: Float64Array, e: Encoder, K: number, l: Extract<Learner, { algo: 'forest' }>): Forest {
+  const n = y.length, p = e.names.length
+  const rank = ranks(X, n, p)
+  const rand = rng(42)
+  const mtry = Math.min(p, l.mtry || Math.max(1, Math.round(K ? Math.sqrt(p) : p / 3)))
+  const share = new Float64Array(p)
+  const seen = new Int32Array(n)
+  const sum = new Float64Array(n * (K || 1))
+  const roots: TreeNode[] = []
+  for (let b = 0; b < l.trees; b++) {
+    const rows = new Int32Array(n), out = new Uint8Array(n).fill(1)
+    for (let i = 0; i < n; i++) { rows[i] = Math.floor(rand() * n); out[rows[i]] = 0 }
+    const gains = new Float64Array(p)
+    const { root } = growTree(X, y, p, K, { maxDepth: l.maxDepth, minLeaf: l.minLeaf, minSplit: 2, majority: 100 }, rank, { rows, mtry, rand, gains })
+    roots.push(root)
+    const total = gains.reduce((a, c) => a + c, 0)
+    if (total > 0) gains.forEach((g, j) => { share[j] += g / total })
+    for (let i = 0; i < n; i++) if (out[i]) { seen[i]++; vote([root], X, i * p, K).forEach((v, k) => { sum[i * (K || 1) + k] += v }) }
+  }
+  const all = share.reduce((a, c) => a + c, 0) || 1
+  let j = 0
+  const importance = e.parts.map(q => {
+    let s = 0
+    for (let v = 0; v < (q.kind === 'num' ? 1 : q.cats.length); v++) s += share[j++] / all
+    return { name: q.name, share: s }
+  }).sort((a, b) => b.share - a.share)
+  const known = Array.from({ length: n }, (_, i) => i).filter(i => seen[i])
+  let oob: number | null = null
+  if (known.length > n / 2) {
+    if (K) oob = known.filter(i => { const q = sum.subarray(i * K, (i + 1) * K); return q.indexOf(Math.max(...q)) === y[i] }).length / known.length
+    else {
+      const m = known.reduce((a, i) => a + y[i], 0) / known.length
+      oob = 1 - known.reduce((a, i) => a + (y[i] - sum[i] / seen[i]) ** 2, 0) / (known.reduce((a, i) => a + (y[i] - m) ** 2, 0) || 1)
+    }
+  }
+  return { roots, mtry, importance, oob }
 }
 
 /* ── k-최근접 이웃 ───────────────────────────────── */

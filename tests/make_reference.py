@@ -1,14 +1,20 @@
 """scikit-learn으로 기준값을 만든다. 실행: python3 tests/make_reference.py"""
 import json, pathlib
+import numpy as np
 import pandas as pd
 from sklearn.cluster import KMeans
-from sklearn.compose import make_column_transformer
+from sklearn.decomposition import PCA
+from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
+from sklearn.compose import TransformedTargetRegressor, make_column_transformer
 from sklearn.linear_model import Lasso, LinearRegression, LogisticRegression, Ridge
 from sklearn.metrics import (accuracy_score, f1_score, matthews_corrcoef, precision_score,
                              recall_score, roc_auc_score, silhouette_score)
+from sklearn.naive_bayes import CategoricalNB, GaussianNB
 from sklearn.neighbors import KNeighborsClassifier, KNeighborsRegressor
+from sklearn.neural_network import MLPClassifier, MLPRegressor
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.svm import SVC, SVR
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 
 here = pathlib.Path(__file__).parent
@@ -39,6 +45,16 @@ for name, y in (("iris", "품종"), ("wine", "품종")):
     # 범주가 둘인 경우
     two = d[t != sorted(t.unique())[0]]
     r["binary"] = make_pipeline(StandardScaler(), LogisticRegression(C=1, tol=1e-10, max_iter=10000)).fit(two.drop(columns=y), two[y]).predict_proba(two.drop(columns=y))[:, 1].tolist()
+    acc = lambda m: accuracy_score(t[1::2], m.fit(X[::2], t[::2]).predict(X[1::2]))
+    r["svm"] = {k: make_pipeline(StandardScaler(), SVC(kernel=k, coef0=1, tol=1e-6, decision_function_shape="ovo")).fit(X, t).decision_function(X).tolist() for k in ("linear", "rbf", "poly")}
+    r["svm_acc"] = acc(make_pipeline(StandardScaler(), SVC()))
+    r["bayes"] = GaussianNB().fit(X, t).predict_proba(X).tolist()
+    r["forest_acc"] = [acc(RandomForestClassifier(100, random_state=s)) for s in range(10)]
+    r["importance"] = np.mean([RandomForestClassifier(300, random_state=s).fit(X, t).feature_importances_ for s in range(3)], 0).tolist()
+    r["neural_acc"] = [acc(make_pipeline(StandardScaler(), MLPClassifier((16,), learning_rate_init=.01, batch_size=32, random_state=s, max_iter=200))) for s in range(10)]
+    for n_, scaled in (("pca", Z), ("pca_raw", X.values)):
+        q = PCA().fit(scaled)
+        r[n_] = dict(ratio=q.explained_variance_ratio_.tolist(), w=q.components_.tolist(), scores=q.transform(scaled).T.tolist())
     out[name] = r
 
 d = load("study"); y = d["시험 점수"]; X = d.drop(columns="시험 점수")
@@ -51,6 +67,14 @@ out["study"] = dict(
     r2=make_pipeline(enc(), LinearRegression()).fit(X, y).score(X, y),
     knn=make_pipeline(StandardScaler(), KNeighborsRegressor(5)).fit(num[::2], y[::2]).predict(num[1::2]).tolist(),
     tree=DecisionTreeRegressor(max_depth=3, min_samples_leaf=5, random_state=0).fit(num, y).predict(num).tolist())
+Z = StandardScaler().fit_transform(num); m, sd = y.mean(), y.std(ddof=0)
+r2 = lambda mk: [mk(s).fit(num[::2], y[::2]).score(num[1::2], y[1::2]) for s in range(10)]
+out["study"]["svr"] = (SVR(tol=1e-6).fit(Z, (y - m) / sd).predict(Z) * sd + m).tolist()
+out["study"]["forest"] = r2(lambda s: RandomForestRegressor(100, max_features=1/3, random_state=s))
+out["study"]["neural"] = r2(lambda s: make_pipeline(StandardScaler(), TransformedTargetRegressor(MLPRegressor(hidden_layer_sizes=(16,), learning_rate_init=.01, batch_size=32, random_state=s), transformer=StandardScaler())))
+c = pd.DataFrame(dict(a=list("xxyyzzxyzx"), b=list("ppqqpqpqqp"), y=list("NNYYYNNYYN")))
+E_ = lambda f: f.apply(lambda v: v.astype("category").cat.codes)
+out["nominal"] = CategoricalNB().fit(E_(c[["a", "b"]]), c.y).predict_proba(E_(c[["a", "b"]])).tolist()
 d = load("penguins").select_dtypes("number")
 out["corr"] = {m: d.corr(m).values.tolist() for m in ("pearson", "spearman")}
 (here / "reference.json").write_text(json.dumps(out))

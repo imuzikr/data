@@ -4,7 +4,7 @@ import { fmt } from '../core/table'
 import type { Model, TreeNode } from '../ml/models'
 import { Check, Pick, Seg, Slide, paint, ramp, useSet, useSize, type ViewProps } from './parts'
 
-const Guide = ({ view, children }: { view: any; children: ReactNode }) => (
+export const Guide = ({ view, children }: { view: any; children: ReactNode }) => (
   <p className="note">{children}{!view?.model && <> 데이터를 이으면 학습된 모델도 나옵니다. <b>모델 평가</b>에는 데이터 없이 바로 이어도 돼요.</>}</p>
 )
 
@@ -35,7 +35,7 @@ export function KnnView({ id, s, view }: ViewProps) {
   )
 }
 
-function Coefs({ list, unit }: { list: [string, number][]; unit: string }) {
+export function Coefs({ list, unit }: { list: [string, number][]; unit: string }) {
   const top = Math.max(1e-12, ...list.map(([, v]) => Math.abs(v)))
   return <>
     <p className="lead">{unit}</p>

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { ROW, correlations, dropUnused, guessPair, impute, merge, sample, type SampleSettings } from '../src/core/ops'
+import { ROW, correlations, dropUnused, guessPair, impute, merge, sample, stack, type SampleSettings } from '../src/core/ops'
 import { buildTable, cell, parseDelimited, takeRows, type Table } from '../src/core/table'
 import { evaluate } from '../src/ml/evaluate'
 import { encode, fitEncoder } from '../src/ml/encode'
@@ -149,4 +149,24 @@ describe('평가와 규제 옵션', () => {
     const m = train({ algo: 'linear', name: 'L', alpha: 1000, reg: 'l1' }, s)
     expect(m.algo === 'linear' && m.coef.every(c => c === 0)).toBe(true)
   })
+})
+
+describe('아래로 이어 붙이기', () => {
+  const a = csv('이름,점수,반\n가,80,1반\n나,90,1반\n'), b = csv('점수,이름,키\n70,다,160\n60,라,170\n')
+  it('이름이 같은 열끼리 맞추고 없는 열은 비운다', () => {
+    const r = stack([a, b], 'all', true)
+    expect(r.table.n).toBe(4)
+    expect(r.table.cols.map(c => c.name)).toEqual(['이름', '점수', '반', '키', '출처'])
+    expect(Array.from(r.table.cols[1].num)).toEqual([80, 90, 70, 60])
+    expect(r.partial).toEqual(['반', '키'])
+    expect(r.table.cols[2].num[2]).toBeNaN()
+    expect(new Set(r.table.cols[4].cats).size).toBe(2)
+  })
+  it('모두에 있는 열만 남기고 세 개도 쌓는다', () => expect(stack([a, b, a], 'both', false).table.cols.map(c => [c.name, Math.max(c.num.length, c.text.length)])).toEqual([['이름', 6], ['점수', 6]]))
+  it('종류가 다르면 글자로 맞춘다', () => {
+    const r = stack([csv('x\n1\n2\n'), csv('x\n가\n가\n나\n나\n')], 'all', false)
+    expect(r.changed).toEqual(['x'])
+    expect(r.table.cols[0].kind).not.toBe('num')
+  })
+  it('같은 열이 없으면 알려 준다', () => expect(() => stack([csv('x\n1\n2\n'), csv('y\n1\n2\n')], 'both', false)).toThrow('이름이 같은 열'))
 })

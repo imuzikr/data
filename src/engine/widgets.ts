@@ -42,8 +42,9 @@ export const WIDGETS: WidgetSpec[] = [
   { type: 'columns', name: '열 선택', en: 'Select Columns', cat: 'transform', hint: '쓸 열을 고르고 맞힐 목표를 정합니다.', inputs: [data()], outputs: [data()], defaults: { roles: {} }, size: [500, 440] },
   { type: 'rows', name: '행 선택', en: 'Select Rows', cat: 'transform', hint: '조건에 맞는 행만 남깁니다.', inputs: [data()], outputs: [data('match', '맞는 데이터'), data('rest', '나머지 데이터')], defaults: { conds: [], any: false, purge: false }, size: [560, 380] },
   { type: 'sampler', name: '데이터 샘플러', en: 'Data Sampler', cat: 'transform', hint: '행을 무작위로 뽑아 둘로 나눕니다. 학습용과 시험용을 나눌 때 씁니다.', inputs: [data()], outputs: [data('sample', '뽑은 데이터'), data('rest', '나머지 데이터')], defaults: { mode: 'pct', pct: 70, size: 50, replace: false, folds: 10, unused: 1, fixed: false, seed: 42, stratify: true }, size: [470, 560] },
-  { type: 'merge', name: '데이터 합치기', en: 'Merge Data', cat: 'transform', hint: '두 데이터를 같은 값끼리 맞춰 하나로 합칩니다.', inputs: [data(), data('extra', '추가 데이터')], outputs: [data()], defaults: { mode: 'left', on: [] }, size: [600, 540] },
+  { type: 'merge', name: '데이터 합치기', en: 'Merge Data', cat: 'transform', hint: '데이터를 옆으로 붙여 열을 늘리거나, 아래로 이어 붙여 행을 늘립니다.', inputs: [data(), data('extra', '추가 데이터', { many: true })], outputs: [data()], defaults: { way: 'side', mode: 'left', on: [], columns: 'all', source: true }, size: [600, 600] },
   { type: 'impute', name: '결측치 처리', en: 'Impute', cat: 'transform', hint: '비어 있는 값을 채우거나 그 행을 뺍니다.', inputs: [data()], outputs: [data()], defaults: { all: 'mean', by: {}, value: {} }, size: [520, 480] },
+  { type: 'pca', name: '주성분 분석', en: 'PCA', cat: 'transform', hint: '여러 숫자 열을 가장 잘 요약하는 몇 개의 축으로 줄입니다.', inputs: [data()], outputs: [data('data', '줄인 데이터'), data('all', '원래 데이터에 붙이기'), data('table', '주성분 무게 표')], defaults: { k: 2, scale: true }, size: [500, 580] },
 
   { type: 'scatter', name: '산점도', en: 'Scatter Plot', cat: 'visual', hint: '두 변수의 관계를 점으로 봅니다.', inputs: [data()], outputs: [picked, data('data', '전체 데이터')], defaults: { sel: [] }, size: [660, 480] },
   { type: 'dist', name: '분포', en: 'Distributions', cat: 'visual', hint: '값이 어디에 몰려 있는지 막대로 봅니다.', inputs: [data()], outputs: [], defaults: { bins: 12, curve: false, cum: false }, size: [600, 430] },
@@ -52,9 +53,13 @@ export const WIDGETS: WidgetSpec[] = [
   { type: 'treeview', name: '트리 보기', en: 'Tree Viewer', cat: 'visual', hint: '결정 트리가 나눈 기준을 그림으로 봅니다.', inputs: [{ id: 'model', label: '트리 모델', type: 'model' }], outputs: [], defaults: {}, size: [720, 480] },
 
   { type: 'tree', name: '결정 트리', en: 'Tree', cat: 'model', hint: '질문을 이어 가며 답을 맞힙니다.', inputs: [data('data', '데이터', { optional: true })], outputs: learnerOut, defaults: { maxDepth: 5, minLeaf: 2, minSplit: 5, majority: 95 }, size: [370, 500] },
+  { type: 'forest', name: '랜덤 포레스트', en: 'Random Forest', cat: 'model', hint: '조금씩 다른 결정 트리 여러 그루의 의견을 모읍니다.', inputs: [data('data', '데이터', { optional: true })], outputs: learnerOut, defaults: { trees: 100, maxDepth: 30, minLeaf: 1, mtry: 0 }, size: [440, 560] },
   { type: 'knn', name: 'k-최근접 이웃', en: 'kNN', cat: 'model', hint: '가장 가까운 이웃들을 보고 맞힙니다.', inputs: [data('data', '데이터', { optional: true })], outputs: learnerOut, defaults: { k: 5, metric: 'euclidean', weights: 'uniform', scale: true }, size: [390, 440] },
+  { type: 'bayes', name: '나이브 베이즈', en: 'Naive Bayes', cat: 'model', hint: '조건부 확률을 곱해 어느 범주일지 계산합니다.', inputs: [data('data', '데이터', { optional: true })], outputs: learnerOut, defaults: {}, size: [500, 540] },
   { type: 'logistic', name: '로지스틱 회귀', en: 'Logistic Regression', cat: 'model', hint: '범주에 속할 확률을 계산합니다.', inputs: [data('data', '데이터', { optional: true })], outputs: learnerOut, defaults: { C: 1 }, size: [460, 440] },
   { type: 'linear', name: '선형 회귀', en: 'Linear Regression', cat: 'model', hint: '직선 관계로 숫자를 예측합니다.', inputs: [data('data', '데이터', { optional: true })], outputs: learnerOut, defaults: { alpha: 0, reg: '' }, size: [460, 440] },
+  { type: 'svm', name: 'SVM', en: 'Support Vector Machine', cat: 'model', hint: '서포트 벡터 머신. 두 무리 사이에 가장 넓은 길을 냅니다.', inputs: [data('data', '데이터', { optional: true })], outputs: learnerOut, defaults: { kernel: 'rbf', C: 1, gamma: 0, degree: 3, eps: 0.1 }, size: [440, 540] },
+  { type: 'neural', name: '신경망', en: 'Neural Network', cat: 'model', hint: '뉴런을 층층이 이어 복잡한 관계를 배웁니다. 딥러닝의 기초입니다.', inputs: [data('data', '데이터', { optional: true })], outputs: learnerOut, defaults: { layers: 1, units: 8, act: 'relu', alpha: 0.0001, epochs: 200 }, size: [540, 640] },
   { type: 'kmeans', name: 'k-평균 군집화', en: 'k-Means', cat: 'model', hint: '정답 없이 비슷한 행끼리 묶습니다.', inputs: [data()], outputs: [data('data', '묶인 데이터'), data('centers', '묶음의 중심')], defaults: { auto: false, k: 3, from: 2, to: 8, init: 'plus', runs: 10, iters: 300, scale: true }, size: [520, 600] },
 
   {

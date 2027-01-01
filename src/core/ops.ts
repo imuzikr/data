@@ -1,4 +1,5 @@
 import { cell, takeRows, target, type Column, type Role, type Table } from './table'
+import { uniqueName } from './names'
 import { mean, present, quantile, rng, shuffled } from './stats'
 
 /* ── 무작위로 나누기 ─────────────────────────────── */
@@ -161,6 +162,45 @@ export function merge(a: Table, b: Table, mode: 'left' | 'inner' | 'outer', on: 
   const ids = Int32Array.from(L, i => (i < 0 ? next++ : a.ids[i]))
   return { table: { name: a.name, n: L.length, cols, ids } as Table, pairs, matched, many, added: extra.length }
 }
+
+/** 여러 데이터를 아래로 쌓는다. 이름이 같은 열끼리 맞추고, 없는 열은 빈칸으로 둔다. */
+export function stack(tables: Table[], columns: 'all' | 'both', source: boolean) {
+  const n = tables.reduce((s, t) => s + t.n, 0)
+  if (n > LIMIT) throw new Error('이어 붙인 결과가 50만 행을 넘습니다. 행을 줄여 주세요.')
+  const names = [...new Set(tables.flatMap(t => t.cols.map(c => c.name)))]
+  const partial = names.filter(x => tables.some(t => !t.cols.some(c => c.name === x)))
+  const keep = columns === 'both' ? names.filter(x => !partial.includes(x)) : names
+  if (!keep.length) throw new Error('이름이 같은 열이 하나도 없습니다. 열 이름을 맞추거나 "모든 열 남기기"를 골라 주세요.')
+  const changed: string[] = []
+  let aim = false
+  const cols = keep.map((name): Column => {
+    const parts = tables.map(t => t.cols.find(c => c.name === name))
+    const has = parts.filter(c => !!c)
+    // 목표는 하나만 둔다.
+    const role = has[0].role === 'target' && aim ? 'feature' : has[0].role
+    if (role === 'target') aim = true
+    const kinds = new Set(has.map(c => c.kind))
+    if (kinds.size === 1 && kinds.has('num')) {
+      const num = new Float64Array(n).fill(NaN)
+      let at = 0
+      parts.forEach((c, i) => { if (c) num.set(c.num, at); at += tables[i].n })
+      return { ...has[0], role, num }
+    }
+    const text = parts.flatMap((c, i) => Array.from({ length: tables[i].n }, (_, r) => (c ? cell(c, r) : '')))
+    if (kinds.has('text')) { if (kinds.size > 1) changed.push(name); return { name, kind: 'text', role: role === 'target' ? 'meta' : role, num: new Float64Array(0), cats: [], text } }
+    if (kinds.size > 1) changed.push(name)
+    const cats = [...new Set([...has.flatMap(c => c.cats), ...(kinds.size > 1 ? text.filter(v => v !== '') : [])])]
+    const at = new Map(cats.map((c, i) => [c, i]))
+    return { name, kind: 'cat', role, num: Float64Array.from(text, v => at.get(v) ?? NaN), cats, text: [] }
+  })
+  if (source) {
+    const seen = new Set<string>()
+    const from = tables.map(t => { const x = uniqueName(t.name, seen); seen.add(x); return x })
+    cols.push({ name: uniqueName('출처', new Set(keep)), kind: 'cat', role: 'meta', num: Float64Array.from(tables.flatMap((t, i) => new Array<number>(t.n).fill(i))), cats: from, text: [] })
+  }
+  return { table: { name: tables[0].name, n, cols, ids: Int32Array.from({ length: n }, (_, i) => i) } as Table, partial, changed, sizes: tables.map(t => t.n) }
+}
+
 function take(c: Column, rows: number[]): Column {
   return c.kind === 'text' ? { ...c, text: rows.map(i => (i < 0 ? '' : c.text[i])) } : { ...c, num: Float64Array.from(rows, i => (i < 0 ? NaN : c.num[i])) }
 }

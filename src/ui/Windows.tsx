@@ -37,7 +37,7 @@ function Window({ w, z }: { w: Win; z: number }) {
   const spec = SPEC[node.type]
   const View = VIEWS[node.type]
   const front = () => { const l = useStore.getState().windows; if (l[l.length - 1].id !== w.id) openWindow(w.id) }
-  const always = ['file', 'dataset', 'tree', 'knn', 'logistic', 'linear', 'test'].includes(node.type)
+  const always = ['file', 'dataset', 'tree', 'knn', 'logistic', 'linear', 'forest', 'bayes', 'svm', 'neural', 'test'].includes(node.type)
   return (
     <section className="win" role="dialog" aria-label={node.title || spec.name} onPointerDownCapture={front} onKeyDown={e => { if (e.key === 'Escape') closeWindow(w.id) }}
       style={{ left: w.x, top: w.y, width: w.w, height: w.h, zIndex: 10 + z, '--c': COLOR[spec.cat] } as React.CSSProperties}>
