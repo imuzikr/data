@@ -187,8 +187,8 @@ export function run(type: string, title: string, s: Settings, inp: Inputs, files
       const col = new Float64Array(t.n).fill(NaN)
       rows.forEach((r, i) => { col[r] = v[i] })
       const mean = v.reduce((a, b) => a + b, 0) / v.length
-      const parts = g.cats.map((name, k) => ({ name, k, v: Array.from(v.filter((_, i) => g.num[rows[i]] === k)).sort((a, b) => b - a) })).filter(p => p.v.length)
-      return { outputs: { data: { ...t, cols: [...t.cols, numCol(uniqueName('실루엣', new Set(t.cols.map(c => c.name))), col, 'meta')] } }, view: { parts, mean, col: g.name, options: groups.map(c => c.name), used: rows.length, all }, summary: `평균 실루엣 ${mean.toFixed(2)}` }
+      const parts = g.cats.map((name, k) => { const at = rows.map((_, i) => i).filter(i => g.num[rows[i]] === k).sort((a, b) => v[b] - v[a]); return { name, k, v: at.map(i => v[i]), ids: at.map(i => t.ids[rows[i]]) } }).filter(p => p.v.length)
+      return { outputs: { data: { ...t, cols: [...t.cols, numCol(uniqueName('실루엣', new Set(t.cols.map(c => c.name))), col, 'meta')] } }, view: { parts, mean, rows: { ids: Int32Array.from(rows, i => t.ids[i]), n: rows.length, root: t.root }, col: g.name, options: groups.map(c => c.name), used: rows.length, all }, summary: `평균 실루엣 ${mean.toFixed(2)}` }
     }
     case 'roc': {
       const e = inp.eval[0] as EvalResult

@@ -19,6 +19,8 @@ export interface Table {
   cols: Column[]
   /** 원본 행 번호. 행을 거르거나 섞어도 유지되어 위젯끼리 같은 행을 가리킬 수 있다. */
   ids: Int32Array
+  /** 행 번호를 처음 매긴 곳. 이것이 같은 표끼리만 같은 번호가 같은 행을 뜻한다. */
+  root?: string
 }
 
 export const numCol = (name: string, values: ArrayLike<number>, role: Role = 'feature'): Column => ({

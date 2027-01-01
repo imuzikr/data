@@ -14,6 +14,8 @@ export interface Menu { sx: number; sy: number; x: number; y: number; from?: str
 /** 되돌리기가 기억하는 한 장면. 메모는 계산 그래프와 따로 둔다. */
 interface Board extends Graph { notes: Note[] }
 
+export interface Linked { from: string; root: string; ids: number[] }
+
 interface State extends Board {
   name: string
   past: Board[]
@@ -29,13 +31,15 @@ interface State extends Board {
   naming: string | null
   edgeOpen: string | null
   toast: { text: string; key: number } | null
+  /** 한 창에서 고른 행. 같은 행이 있는 다른 창이 함께 강조한다. 저장하지도, 다음 위젯으로 보내지도 않는다. */
+  linked: Linked | null
   dialog: 'save' | 'wipe' | 'picture' | null
   /** 지우기 전에 저장하려고 연 저장 창인지. 닫으면 지우기 창으로 돌아간다. */
   thenWipe: boolean
 }
 
 export const useStore = create<State>(() => ({
-  name: '', nodes: [], edges: [], notes: [], past: [], future: [], loaded: 0, results: {}, busy: false, saved: true, windows: [], menu: null, naming: null, edgeOpen: null, toast: null, dialog: null, thenWipe: false,
+  name: '', nodes: [], edges: [], notes: [], past: [], future: [], loaded: 0, results: {}, busy: false, saved: true, windows: [], menu: null, naming: null, edgeOpen: null, toast: null, linked: null, dialog: null, thenWipe: false,
 }))
 const { getState: get, setState: set } = useStore
 const uid = () => Math.random().toString(36).slice(2, 9)
@@ -92,10 +96,12 @@ function apply(g: Board, more: Partial<State> = {}) {
   if (g.nodes !== get().nodes || g.edges !== get().edges) stale = true
   const alive = new Set(g.nodes.map(n => n.id))
   set(s => ({
-    ...g, ...more, saved: false,
+    ...g, saved: false,
     windows: s.windows.filter(w => alive.has(w.id)),
     results: Object.fromEntries(Object.entries(s.results).filter(([k]) => alive.has(k))),
     edgeOpen: g.edges.some(e => e.id === s.edgeOpen) ? s.edgeOpen : null,
+    linked: relink(s.linked, g.nodes),
+    ...more,
   }))
   clearTimeout(timer)
   timer = window.setTimeout(() => { if (stale) compute(); stale = false; persist() }, 40)
@@ -103,6 +109,14 @@ function apply(g: Board, more: Partial<State> = {}) {
 function persist() {
   set({ saved: saveLocal(JSON.stringify({ v: 1, name: get().name, ...board() })) })
 }
+
+/** 표나 산점도에서 고른 행은 설정에 남는다. 되돌리기로 바뀌면 강조도 따라간다. */
+function relink(l: Linked | null, nodes: GNode[]): Linked | null {
+  const ids = l && nodes.find(n => n.id === l.from)?.settings.sel
+  return !l || !ids ? l : ids.length ? { ...l, ids } : null
+}
+/** from 창에서 고른 행을 다른 창에도 알린다. */
+export const highlight = (from: string, root: string | undefined, ids: number[]) => set({ linked: root && ids.length ? { from, root, ids } : null })
 
 export function undo() {
   const { past, future } = get()
@@ -172,8 +186,10 @@ export function addWidget(type: string, x: number, y: number, o: { from?: string
   })
   return id
 }
-export const setSettings = (id: string, patch: Settings) =>
+export const setSettings = (id: string, patch: Settings) => {
+  if (patch.sel) highlight(id, get().results[id]?.view?.table?.root, patch.sel)
   commit(g => ({ ...g, nodes: g.nodes.map(n => (n.id === id ? { ...n, settings: { ...n.settings, ...patch } } : n)) }), `${id}:${Object.keys(patch)}`)
+}
 /** typing이면 쓰는 도중이므로 그대로 두고, 다 쓴 뒤에 겹치는 이름에 번호를 붙인다. */
 export function rename(id: string, title: string, typing = false) {
   const { nodes } = get()
@@ -250,6 +266,13 @@ export function openWindow(id: string) {
 export const closeWindow = (id: string) => set(s => ({ windows: s.windows.filter(w => w.id !== id) }))
 export const placeWindow = (id: string, p: Partial<Win>) => set(s => ({ windows: s.windows.map(w => (w.id === id ? { ...w, ...p } : w)) }))
 
+/** 창에 보여 줄 것이 늘어날 때 높이를 늘린다. 화면 아래로 넘치면 위로 올린다. */
+export function growWindow(id: string, want: number) {
+  const w = get().windows.find(w => w.id === id), room = document.querySelector('.stage')!.clientHeight - 24
+  const h = Math.min(room, want)
+  if (w && w.h < h) placeWindow(id, { h, y: Math.max(12, Math.min(w.y, room + 12 - h)) })
+}
+
 let toastTimer = 0
 export function toast(text: string) {
   set({ toast: { text, key: Date.now() } })
@@ -281,7 +304,7 @@ export async function openDataFile(nodeId: string, file: File) {
 type Project = { name: string; notes?: Note[] } & Graph
 function load(p: Project) {
   lastKey = ''
-  apply({ nodes: distinct(p.nodes), edges: p.edges, notes: p.notes ?? [] }, { name: p.name, past: [], future: [], windows: [], results: {}, menu: null, naming: null, loaded: get().loaded + 1 })
+  apply({ nodes: distinct(p.nodes), edges: p.edges, notes: p.notes ?? [] }, { name: p.name, past: [], future: [], windows: [], results: {}, menu: null, naming: null, linked: null, loaded: get().loaded + 1 })
 }
 /** 새로 불러오기 전에 지금 작업을 한 번 되돌릴 수 있게 남겨 둔다. */
 function replace(p: Project) {
@@ -347,7 +370,7 @@ function forget() {
   worker.terminate()
   files.clear()
   version++
-  set(s => ({ name: '새 분석', nodes: [], edges: [], notes: [], past: [], future: [], results: {}, windows: [], menu: null, naming: null, edgeOpen: null, dialog: null, thenWipe: false, busy: false, saved: false, loaded: s.loaded + 1 }))
+  set(s => ({ name: '새 분석', nodes: [], edges: [], notes: [], past: [], future: [], results: {}, windows: [], menu: null, naming: null, linked: null, edgeOpen: null, dialog: null, thenWipe: false, busy: false, saved: false, loaded: s.loaded + 1 }))
   startWorker()
 }
 // 다른 탭이 옛 작업을 다시 저장하면 지운 것이 되살아나므로 함께 비운다.

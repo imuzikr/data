@@ -43,6 +43,8 @@ export class Scheduler {
         if (stale()) return
         try {
           const r = run(node.type, title, node.settings, inputs, this.files)
+          // 행 번호를 새로 매긴 표에는 어디서 온 번호인지 적어 둔다. 창끼리 같은 행을 함께 강조할 때 쓴다.
+          for (const p of spec.outputs) { const t = p.type === 'data' && (r.outputs[p.id] as Table | undefined); if (t && !t.root) t.root = `${node.id}:${p.id}:${sig}` }
           done = { outputs: r.outputs, state: { status: r.status ?? 'done', summary: r.summary, view: r.view, flow: flowOf(r.outputs, spec.outputs) } }
         } catch (e) {
           done = { outputs: {}, state: { status: 'error', summary: (e as Error).message } }

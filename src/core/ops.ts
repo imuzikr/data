@@ -160,7 +160,7 @@ export function merge(a: Table, b: Table, mode: 'left' | 'inner' | 'outer', on: 
   // 왼쪽에 없던 행에는 겹치지 않는 새 번호를 붙인다.
   let next = a.ids.reduce((m, v) => Math.max(m, v), -1) + 1
   const ids = Int32Array.from(L, i => (i < 0 ? next++ : a.ids[i]))
-  return { table: { name: a.name, n: L.length, cols, ids } as Table, pairs, matched, many, added: extra.length }
+  return { table: { name: a.name, n: L.length, cols, ids, root: extra.length ? undefined : a.root } as Table, pairs, matched, many, added: extra.length }
 }
 
 /** 여러 데이터를 아래로 쌓는다. 이름이 같은 열끼리 맞추고, 없는 열은 빈칸으로 둔다. */

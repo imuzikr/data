@@ -1,8 +1,8 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { cell, fmt, type Column, type Table } from '../core/table'
 import { extent } from '../core/stats'
-import { paint, useSize } from './parts'
+import { paint, useLinked, useSize } from './parts'
 
 const H = 30
 const BADGE = { feature: '', target: '목표', meta: '메타' } as const
@@ -30,6 +30,14 @@ export function Grid({ t, selected, onSelect, drawn }: { t: Table; selected?: Se
     const empty = (i: number) => (c.kind === 'text' ? !c.text[i] : Number.isNaN(c.num[i]))
     return o.sort((a, b) => +empty(a) - +empty(b) || sort.d * (c.kind === 'text' ? c.text[a].localeCompare(c.text[b], 'ko') : c.num[a] - c.num[b]) || a - b)
   }, [t, sort])
+  const hot = useLinked(t)
+  // 다른 창에서 고른 행이 보이지 않으면 첫 행으로 옮겨 간다. 이 표에서 직접 고를 때는 움직이지 않는다.
+  useEffect(() => {
+    const el = ref.current
+    if (!hot || !el || [...hot].every(i => selected?.has(i))) return
+    const at = order.flatMap((i, k) => (hot.has(t.ids[i]) ? [k * H] : []))
+    if (!at.some(y => y >= el.scrollTop && y < el.scrollTop + el.clientHeight - 2 * H)) el.scrollTo({ top: Math.max(0, at[0] - H) })
+  }, [hot])
   const from = Math.max(0, Math.floor(top / H) - 6)
   const to = Math.min(t.n, from + Math.ceil(h / H) + 12)
   // 제목과 앞쪽 값이 들어갈 만큼만 넓힌다.
@@ -69,7 +77,7 @@ export function Grid({ t, selected, onSelect, drawn }: { t: Table; selected?: Se
       </div>
       <div style={{ height: t.n * H, position: 'relative' }}>
         {order.slice(from, to).map((i, k) => (
-          <div role="row" key={i} tabIndex={onSelect ? 0 : undefined} aria-selected={onSelect ? !!selected?.has(t.ids[i]) : undefined} className="tr" style={{ gridTemplateColumns: cols, width: full, top: (from + k) * H }}
+          <div role="row" key={i} tabIndex={onSelect ? 0 : undefined} aria-selected={onSelect ? !!selected?.has(t.ids[i]) : undefined} className={hot?.has(t.ids[i]) ? 'tr hot' : 'tr'} style={{ gridTemplateColumns: cols, width: full, top: (from + k) * H }}
             onClick={e => pick(from + k, e)} onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); pick(from + k, e) } }}>
             <span className="no">{t.ids[i] + 1}</span>
             {t.cols.map(c => {

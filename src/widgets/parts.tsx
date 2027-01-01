@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Column, Table } from '../core/table'
 import { features, target } from '../core/table'
 import type { Settings } from '../engine/types'
-import { setSettings } from '../store'
+import { highlight, setSettings, useStore } from '../store'
 
 export interface ViewProps { id: string; s: Settings; view: any }
 export const PALETTE = ['#2e86de', '#ef8e1b', '#1f9a7c', '#dd4f78', '#7a5bd0', '#0fa3b8', '#a8812a', '#6f7a8c', '#c2458f', '#5b8c2a']
@@ -63,6 +63,29 @@ export const Check = ({ label, on, off, set }: { label: string; on: boolean; off
 )
 
 export const useSet = (id: string) => useCallback((p: Settings) => setSettings(id, p), [id])
+type Rows = globalThis.Pick<Table, 'ids' | 'n' | 'root'>
+/** 다른 창에서 고른 행 가운데 이 표에도 있는 것. 하나도 없거나 모두 해당하면 강조할 것이 없으므로 null */
+export function useLinked(t?: Rows): Set<number> | null {
+  const l = useStore(s => s.linked)
+  return useMemo(() => {
+    if (!l || !t?.root || l.root !== t.root) return null
+    const want = new Set(l.ids), have = new Set<number>()
+    let n = 0
+    for (let i = 0; i < t.n; i++) if (want.has(t.ids[i])) { have.add(t.ids[i]); n++ }
+    return n && n < t.n ? have : null
+  }, [l, t])
+}
+/** 그래프의 막대나 상자를 눌러 그 행들을 고른다. Shift를 누르면 더하고, 같은 것을 다시 누르면 푼다. */
+export function pickRows(id: string, t: Rows, rows: number[], add: boolean) {
+  const now = useStore.getState().linked, ids = [...new Set(rows.map(i => t.ids[i]))]
+  const old = now?.root === t.root ? now!.ids : []
+  const had = new Set(old)
+  const all = ids.every(i => had.has(i))
+  highlight(id, t.root, add ? (all ? old.filter(i => !ids.includes(i)) : [...new Set([...old, ...ids])]) : all && had.size === ids.length ? [] : ids)
+}
+/** 강조한 행을 값의 자리에 찍는 점. 겹치지 않게 옆으로 조금씩 흩는다. */
+export const Spots = ({ list }: { list: { key: number; x: number; y: number }[] }) => <g className={list.length > 60 ? 'spots many' : 'spots'}>{list.slice(0, 600).map(p => <circle key={p.key} cx={p.x} cy={p.y} r="4.5" />)}</g>
+
 export const names = (t: Table, f: (c: Column) => boolean = () => true) => t.cols.filter(f).map(c => c.name)
 export const byName = (t: Table, n?: string) => t.cols.find(c => c.name === n)
 export const nums = (t: Table) => t.cols.filter(c => c.kind === 'num')

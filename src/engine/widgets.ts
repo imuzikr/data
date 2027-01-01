@@ -51,7 +51,7 @@ export const WIDGETS: WidgetSpec[] = [
   { type: 'discretize', name: '구간 나누기', en: 'Discretize', cat: 'transform', hint: '숫자를 몇 개의 구간으로 나눠 범주로 바꿉니다.', inputs: [data()], outputs: [data()], defaults: { way: 'freq', k: 3, by: {} }, size: [540, 560] },
   { type: 'pca', name: '주성분 분석', en: 'PCA', cat: 'transform', hint: '여러 숫자 열을 가장 잘 요약하는 몇 개의 축으로 줄입니다.', inputs: [data()], outputs: [data('data', '줄인 데이터'), data('all', '원래 데이터에 붙이기'), data('table', '주성분 무게 표')], defaults: { k: 2, scale: true }, size: [500, 580] },
 
-  { type: 'scatter', name: '산점도', en: 'Scatter Plot', cat: 'visual', hint: '두 변수의 관계를 점으로 봅니다.', inputs: [data()], outputs: [picked, data('data', '전체 데이터')], defaults: { sel: [] }, size: [660, 480] },
+  { type: 'scatter', name: '산점도', en: 'Scatter Plot', cat: 'visual', hint: '두 변수의 관계를 점으로 봅니다.', inputs: [data()], outputs: [picked, data('data', '전체 데이터')], defaults: { sel: [] }, size: [730, 500] },
   { type: 'bar', name: '막대그래프', en: 'Bar Plot', cat: 'visual', hint: '집단마다 평균이나 합계를 막대로 비교합니다.', inputs: [data()], outputs: [], defaults: { stat: 'mean', sort: false, spread: false }, size: [640, 460] },
   { type: 'line', name: '꺾은선그래프', en: 'Line Plot', cat: 'visual', hint: '시간이나 순서에 따라 어떻게 변하는지 봅니다.', inputs: [data()], outputs: [], defaults: { ys: [], dots: true, range: false }, size: [680, 560] },
   { type: 'dist', name: '분포', en: 'Distributions', cat: 'visual', hint: '값이 어디에 몰려 있는지 막대로 봅니다.', inputs: [data()], outputs: [], defaults: { bins: 12, curve: false, cum: false }, size: [600, 430] },

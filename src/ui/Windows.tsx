@@ -1,7 +1,9 @@
 import { Component, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { SPEC } from '../engine/widgets'
-import { closeWindow, openWindow, placeWindow, rename, useStore, type Win } from '../store'
+import { useLinked } from '../widgets/parts'
+import type { Table } from '../core/table'
+import { closeWindow, highlight, openWindow, placeWindow, rename, useStore, type Win } from '../store'
 import { VIEWS } from '../widgets'
 import { COLOR, Mini, Tile } from './icons'
 
@@ -30,6 +32,15 @@ function drag(e: React.PointerEvent, move: (dx: number, dy: number) => void) {
   addEventListener('pointercancel', off)
 }
 
+/** 다른 창에서 고른 행이 이 창에도 있으면 어디서 고른 몇 행인지 알린다. */
+function Together({ id, rows, own }: { id: string; rows: Table; own: boolean }) {
+  const l = useStore(s => s.linked), from = useStore(s => s.nodes.find(n => n.id === s.linked?.from))
+  const hot = useLinked(rows)
+  if (!hot || !l || !from || (own && l.from === id)) return null
+  const all = new Set(l.ids).size
+  return <div className="together" role="status"><i /><span>{l.from === id ? '고른' : `${from.title || SPEC[from.type].name}에서 고른`}</span><b>{all > hot.size ? `${all.toLocaleString()}행 중 ${hot.size.toLocaleString()}행` : `${hot.size.toLocaleString()}행`}</b><button aria-label="강조 끄기" title="강조 끄기" onClick={() => highlight(id, undefined, [])}><X size={15} /></button></div>
+}
+
 function Window({ w, z }: { w: Win; z: number }) {
   const node = useStore(s => s.nodes.find(n => n.id === w.id))
   const state = useStore(s => s.results[w.id])
@@ -49,6 +60,7 @@ function Window({ w, z }: { w: Win; z: number }) {
         <Mini type={node.type} size={28} />
         <input aria-label="위젯 이름" value={node.title ?? spec.name} onChange={e => rename(node.id, e.target.value, true)} onBlur={e => rename(node.id, e.target.value)} spellCheck={false} />
         <small>{spec.en}</small>
+        {(state?.view?.rows ?? state?.view?.table) && <Together id={node.id} rows={state!.view.rows ?? state!.view.table} own={!!node.settings.sel} />}
         <button onClick={() => closeWindow(w.id)} aria-label="닫기"><X size={18} /></button>
       </header>
       {state?.status === 'error' && <p className="alert" role="alert">{state.summary}</p>}

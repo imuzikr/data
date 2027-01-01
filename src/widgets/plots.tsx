@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { features, fmt, josa, target, type Column, type Table } from '../core/table'
-import { extent, mean, present, quantile, sd, ticks } from '../core/stats'
+import { extent, mean, present, quantile, rng, sd, ticks } from '../core/stats'
 import { STATS, along, density, groupsOf, lines, readDate, summary, type Stat } from '../core/summary'
 import { partly } from '../ml/cover'
 import { CoverNote } from './notice'
 import { pad, roomy } from './charts'
 import { wide } from './Grid'
-import { Check, Pick, Seg, Slide, byName, cats, nums, paint, telling, useSet, useSize, type ViewProps } from './parts'
+import { Check, Pick, Seg, Slide, Spots, pickRows, useLinked, byName, cats, nums, paint, telling, useSet, useSize, type ViewProps } from './parts'
 
 const MANY = 60
 /** 막대나 바이올린을 나눌 수 있는 열. 값의 가짓수가 너무 많으면 뺀다. */
@@ -59,6 +59,8 @@ export function BarView({ id, s, view }: ViewProps) {
   const y = list.find(c => c.name === s.y) ?? (tg && list.includes(tg) ? tg : best.find(c => c !== x && c.name !== '행 수')) ?? list[0]
   const stat: Stat = y ? s.stat : 'count'
   const by = s.by ? groups.find(c => c.name === s.by && c !== x) : undefined
+  const hot = useLinked(t)
+  const where = useMemo(() => x && { x: groupsOf(x, t.n), by: by && groupsOf(by, t.n) }, [x, by, t])
   const d = useMemo(() => {
     if (!x) return null
     const r = summary(t, x, stat === 'count' ? undefined : y, stat, by)
@@ -69,7 +71,10 @@ export function BarView({ id, s, view }: ViewProps) {
   }, [t, x, y, stat, by, s.sort])
   if (!x || !d) return <None>집단으로 나눌 수 있는 열이 필요해요.</None>
   const K = Math.max(1, d.parts.length), spread = s.spread && stat === 'mean'
-  const [lo, hi] = extent(d.cells.flat().filter(c => c.n).flatMap(c => (spread ? [c.value - c.sd, c.value + c.sd] : [c.value])))
+  const inside = (name: string, k: number) => { const a = where!.x.names.indexOf(name); return Array.from({ length: t.n }, (_, i) => i).filter(i => where!.x.code[i] === a && (!where!.by || where!.by.code[i] === k)) }
+  // 행 수와 합계는 막대 안의 몫으로, 나머지는 행마다의 값을 점으로 강조한다.
+  const share = stat === 'count' || stat === 'sum'
+  const [lo, hi] = extent([...d.cells.flat().filter(c => c.n).flatMap(c => (spread ? [c.value - c.sd, c.value + c.sd] : [c.value])), ...(hot && !share ? Array.from(y!.num).filter((v, i) => hot.has(t.ids[i]) && !Number.isNaN(v)) : [])])
   const range: [number, number] = [Math.min(0, lo) * 1.06, Math.max(0, hi) * 1.06 || 1]
   const word = STATS.find(x => x[0] === stat)![1]
   // 집단마다 한 행뿐이면(이미 묶어서 계산한 표) 평균을 낸 것이 아니라 그 값 그대로다.
@@ -91,8 +96,12 @@ export function BarView({ id, s, view }: ViewProps) {
           return d.cells.map((row, i) => row.map((c, k) => {
             if (!c.n || Number.isNaN(c.value)) return null
             const X = at(i) - (bw * K) / 2 + k * bw, a = ys(0), b = ys(c.value), fill = color(i, k), up = c.value >= 0, tip = spread ? ys(c.value + (up ? c.sd : -c.sd)) : b
-            return <g key={`${i}/${k}`} className="bar"><title>{`${d.names[i]}${by ? ` · ${d.parts[k]}` : ''}\n${word} ${fmt(c.value)}\n${c.n.toLocaleString()}행${c.sd >= 0 ? `, 표준편차 ${fmt(c.sd)}` : ''}`}</title>
-              <rect x={X + 1} y={Math.min(a, b)} width={Math.max(2, bw - 2)} height={Math.max(1, Math.abs(a - b))} rx={Math.min(5, bw / 4)} fill={fill} />
+            const chosen = hot ? inside(d.names[i], k).filter(r => hot.has(t.ids[r])) : []
+            const part = !hot || !share ? 0 : stat === 'count' ? chosen.length : chosen.reduce((a, r) => a + (y!.num[r] || 0), 0)
+            return <g key={`${i}/${k}`} className="bar pickable" onClick={e => pickRows(id, t, inside(d.names[i], k), e.shiftKey)}><title>{`${d.names[i]}${by ? ` · ${d.parts[k]}` : ''}\n${word} ${fmt(c.value)}\n${c.n.toLocaleString()}행${c.sd >= 0 ? `, 표준편차 ${fmt(c.sd)}` : ''}`}</title>
+              <rect x={X + 1} y={Math.min(a, b)} width={Math.max(2, bw - 2)} height={Math.max(1, Math.abs(a - b))} rx={Math.min(5, bw / 4)} fill={fill} opacity={hot ? 0.3 : 1} />
+              {part !== 0 && <rect className="part" x={X + 1} y={Math.min(a, ys(part))} width={Math.max(2, bw - 2)} height={Math.max(1, Math.abs(a - ys(part)))} rx={Math.min(5, bw / 4)} fill={fill} />}
+              {hot && !share && <Spots list={chosen.filter(r => !Number.isNaN(y!.num[r])).map(r => ({ key: r, x: X + bw / 2 + (rng(t.ids[r] + 1)() - 0.5) * bw * 0.6, y: ys(y!.num[r]) }))} />}
               {spread && c.n > 1 && <path className="whisker" d={`M${X + bw / 2} ${ys(c.value - c.sd)}V${ys(c.value + c.sd)}m-5 0h10M${X + bw / 2 - 5} ${ys(c.value - c.sd)}h10`} />}
               {wide(fmt(c.value)) < bw + (K > 1 ? 2 : 8) && <text className="val" x={X + bw / 2} y={up ? tip - 6 : tip + 15} textAnchor="middle">{fmt(c.value)}</text>}</g>
           }))
@@ -130,6 +139,7 @@ export function LineView({ id, s, view }: ViewProps) {
   const ys = picked.length ? picked : list.slice(0, list.length <= 3 ? 3 : 1)
   const splits = cats(t).filter(c => c !== x && c.cats.length <= 20)
   const by = s.by ? splits.find(c => c.name === s.by) : undefined
+  const hot = useLinked(t)
   const d = useMemo(() => {
     const { at, scale } = along(t, x)
     const all = ys.map(c => ({ c, k: list.indexOf(c), lines: lines(t, at, c, by).map((l, k) => ({ ...l, color: by ? shade(by, l.name, k) : paint(list.indexOf(c)) })).filter(l => l.points.length) })).filter(a => a.lines.length)
@@ -142,7 +152,7 @@ export function LineView({ id, s, view }: ViewProps) {
     }
     const places = [...new Set(panels.flatMap(p => p.lines.flatMap(l => l.points.map(q => q.x))))].sort((a, b) => a - b)
     const many = panels.some(p => p.lines.some(l => l.points.some(q => q.n > 1)))
-    return { scale, panels, places, many }
+    return { at, scale, panels, places, many }
   }, [t, x, ys.map(c => c.name).join('\n'), by, s.range])
   if (!list.length) return <None>숫자로 된 열이 있어야 그릴 수 있어요.</None>
   const ex = roomy(extent(d.places), 0.02)
@@ -177,6 +187,7 @@ export function LineView({ id, s, view }: ViewProps) {
                 <path d={`M${l.points.map(q => `${xs(q.x).toFixed(1)} ${yy(q.y).toFixed(1)}`).join('L')}`} fill="none" stroke={l.color} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
                 {l.points.map(q => (dots || q.x === hover || l.points.length === 1) && <circle key={q.x} cx={xs(q.x)} cy={yy(q.y)} r={q.x === hover ? 5.5 : 3.5} fill={l.color} stroke="#fff" strokeWidth={q.x === hover ? 2 : 1} />)}
               </g>)}
+              {hot && <Spots list={p.cols.flatMap((name, j) => { const c = byName(t, name)!; return Array.from({ length: t.n }, (_, i) => i).filter(i => hot.has(t.ids[i]) && !Number.isNaN(d.at[i] + c.num[i])).map(i => ({ key: i * p.cols.length + j, x: xs(d.at[i]), y: Math.max(top, Math.min(low, yy(c.num[i]))) })) })} />}
             </g>
           })}
           <g className="axes">{xt.map(v => <text key={v} x={xs(v)} y={H - 34} textAnchor="middle">{d.scale.kind === 'date' ? day(v).slice(0, xt.length > 1 && xt[1] - xt[0] > 300 * DAY ? 4 : xt[1] - xt[0] > 20 * DAY ? 7 : 10) : say(v)}</text>)}
@@ -197,6 +208,7 @@ export function ViolinView({ id, s, view }: ViewProps) {
   const tg = target(t)
   const best = useMemo(() => telling(t), [t])
   const groups = useMemo(() => splitters(t, 30), [t])
+  const hot = useLinked(t)
   const v = byName(t, s.value) ?? best[0] ?? nums(t)[0]
   const g = s.group === '' ? undefined : groups.find(c => c.name === s.group && c !== v) ?? groups.find(c => c === tg && c.kind === 'cat') ?? groups.find(c => c.kind === 'cat')
   const d = useMemo(() => {
@@ -207,7 +219,7 @@ export function ViolinView({ id, s, view }: ViewProps) {
       const x = Array.from(v.num).filter((a, i) => by.code[i] === k && !Number.isNaN(a)).sort((a, b) => a - b)
       return x.length ? [{ name, k, n: x.length, q: [0.25, 0.5, 0.75].map(p => quantile(x, p)), m: mean(x), curve: density(x, s.wide, range[0], range[1], 100) }] : []
     })
-    return { range, list, top: Math.max(...list.map(l => Math.max(...l.curve))) }
+    return { range, list, code: by.code, top: Math.max(...list.map(l => Math.max(...l.curve))) }
   }, [t, v, g, s.wide])
   if (!v || !d) return <None>숫자로 된 열이 있어야 그릴 수 있어요.</None>
   return (
@@ -222,9 +234,11 @@ export function ViolinView({ id, s, view }: ViewProps) {
         {(at, slot, ys) => d.list.map((l, i) => {
           const X = at(i), W = Math.min(90, slot * 0.44), c = g ? shade(g, l.name, l.k) : '#2e86de', top = Math.max(...l.curve)
           const pts = l.curve.map((p, j) => [(p / d.top) * W, ys(d.range[0] + ((d.range[1] - d.range[0]) * j) / 100), p] as const).filter(p => p[2] > top * 0.004)
-          return <g key={l.name}><title>{`${l.name} ${l.n.toLocaleString()}행\n중앙값 ${fmt(l.q[1])}, 평균 ${fmt(l.m)}\n가운데 절반 ${fmt(l.q[0])} ~ ${fmt(l.q[2])}`}</title>
+          const mine = Array.from({ length: t.n }, (_, i) => i).filter(i => d.code[i] === l.k && !Number.isNaN(v.num[i]))
+          return <g key={l.name} className="pickable" onClick={e => pickRows(id, t, mine, e.shiftKey)}><title>{`${l.name} ${l.n.toLocaleString()}행\n중앙값 ${fmt(l.q[1])}, 평균 ${fmt(l.m)}\n가운데 절반 ${fmt(l.q[0])} ~ ${fmt(l.q[2])}`}</title>
             <path d={`M${pts.map(p => `${(X + p[0]).toFixed(1)} ${p[1].toFixed(1)}`).join('L')}L${[...pts].reverse().map(p => `${(X - p[0]).toFixed(1)} ${p[1].toFixed(1)}`).join('L')}Z`} fill={c} fillOpacity="0.3" stroke={c} strokeWidth="2" strokeLinejoin="round" />
-            {s.box && <><rect x={X - 5} y={ys(l.q[2])} width="10" height={Math.max(1, ys(l.q[0]) - ys(l.q[2]))} rx="4" fill={c} /><circle cx={X} cy={ys(l.q[1])} r="4.5" fill="#fff" stroke={c} strokeWidth="2" /></>}</g>
+            {s.box && <><rect x={X - 5} y={ys(l.q[2])} width="10" height={Math.max(1, ys(l.q[0]) - ys(l.q[2]))} rx="4" fill={c} /><circle cx={X} cy={ys(l.q[1])} r="4.5" fill="#fff" stroke={c} strokeWidth="2" /></>}
+            {hot && <Spots list={mine.filter(i => hot.has(t.ids[i])).map(i => ({ key: i, x: X + (rng(t.ids[i] + 1)() - 0.5) * W * 0.9, y: ys(v.num[i]) }))} />}</g>
         })}
       </Side>
       <footer><span>두꺼운 곳일수록 그 값을 가진 행이 많습니다.{s.box ? ' 가운데 막대는 가운데 절반, 흰 점은 중앙값이에요.' : ''}</span></footer>
@@ -235,6 +249,9 @@ export function ViolinView({ id, s, view }: ViewProps) {
 const WHITE = [250, 250, 252], LOW = [221, 79, 120], HIGH = [30, 104, 190]
 /** 평균보다 작으면 분홍, 크면 파랑. z는 평균에서 표준편차 몇 배만큼 떨어졌는지다. */
 const warm = (z: number) => { if (Number.isNaN(z)) return [206, 209, 217]; const k = Math.min(1, Math.abs(z) / 2.2), to = z < 0 ? LOW : HIGH; return WHITE.map((a, i) => Math.round(a + (to[i] - a) * k)) }
+
+/** 참과 거짓이 이어지는 구간 */
+function runs(on: boolean[]) { const out: [number, number, boolean][] = []; on.forEach((v, i) => { const l = out[out.length - 1]; if (l && l[2] === v) l[1] = i + 1; else out.push([i, i + 1, v]) }); return out }
 
 /** 비슷한 행끼리 가까이 오게 줄 세울 값: 가장 많이 퍼진 방향의 위치 */
 function drift(z: Float64Array[], n: number) {
@@ -268,6 +285,7 @@ export function HeatmapView({ id, s, view }: ViewProps) {
     const near = drift(z, t.n)
     return { z, by, cells: [], order: Array.from({ length: t.n }, (_, i) => i).filter(i => by.code[i] >= 0).sort((a, b) => by.code[a] - by.code[b] || near[b] - near[a]) }
   }, [t, g, mode])
+  const hot = useLinked(t)
   const L = Math.min(130, 20 + Math.max(0, ...d.by.names.map(wide))) + (mode === 'rows' ? 12 : 0)
   const slot = (w - L - 14) / Math.max(1, cols.length), tag = slant(cols.map(c => c.name), slot)
   const B = h - tag.room - 2, T = 6, n = d.order.length
@@ -304,6 +322,7 @@ export function HeatmapView({ id, s, view }: ViewProps) {
           {mode === 'rows' && <canvas ref={canvas} style={{ left: L, top: T, width: slot * cols.length, height: B - T, imageRendering: 'pixelated' }} />}
           <svg width={w} height={h} role="img" aria-label="히트맵">
             {spans.filter(p => p.n).map(p => { const y = T + (p.a / n) * (B - T), q = (p.n / n) * (B - T); return <g key={p.name}><rect x={L - 10} y={y} width="6" height={Math.max(1, q - 1)} rx="2" fill={shade(g!, p.name, p.k)} />{q > 13 && <text className="tag" x={L - 16} y={y + q / 2 + 4} textAnchor="end">{p.name}</text>}{p.a > 0 && <line x1={L} x2={L + slot * cols.length} y1={y} y2={y} stroke="#fff" strokeWidth="2" />}</g> })}
+            {hot && mode === 'rows' && runs(d.order.map(i => hot.has(t.ids[i]))).map(([a, b, on]) => { const y = T + (a / n) * (B - T), q = ((b - a) / n) * (B - T); return on ? <rect key={a} className="mark" x={L + slot * cols.length + 2} y={y} width="7" height={Math.max(1.5, q)} /> : <rect key={a} x={L} y={y} width={slot * cols.length} height={q} fill="#fff" opacity="0.66" /> })}
             {d.cells.map((row, k) => <g key={d.by.names[k]}><text className="tag" x={L - 8} y={T + ch * (k + 0.5) + 4} textAnchor="end">{d.by.names[k]}</text>
               {row.map((c, j) => <g key={cols[j].name}><title>{`${d.by.names[k]} · ${cols[j].name}\n평균 ${fmt(c.v)}`}</title><rect x={L + slot * j + 1} y={T + ch * k + 1} width={Math.max(1, slot - 2)} height={Math.max(1, ch - 2)} rx="5" fill={`rgb(${warm(c.z * 1.6)})`} />
                 {wide(fmt(c.v, 3)) < slot - 6 && ch > 18 && <text className="val" x={L + slot * (j + 0.5)} y={T + ch * (k + 0.5) + 4.5} textAnchor="middle" style={Math.abs(c.z) > 0.85 ? { fill: '#fff' } : undefined}>{fmt(c.v, 3)}</text>}</g>)}</g>)}
@@ -320,7 +339,8 @@ export function HeatmapView({ id, s, view }: ViewProps) {
 export function SilhouetteView({ id, s, view }: ViewProps) {
   const set = useSet(id)
   const [ref, { w, h }] = useSize<HTMLDivElement>()
-  const parts: { name: string; k: number; v: number[] }[] = view.parts
+  const parts: { name: string; k: number; v: number[]; ids: number[] }[] = view.parts
+  const hot = useLinked(view.rows)
   const lo = Math.min(0, ...parts.map(p => p.v[p.v.length - 1])), e: [number, number] = [lo < 0 ? lo - 0.05 : 0, Math.max(0.5, ...parts.map(p => p.v[0])) + 0.03]
   const L = Math.min(140, 26 + Math.max(50, ...parts.map(p => wide(p.name))))
   const H = Math.max(h - 1, parts.length * 46 + 50), gap = 10, room = H - 48 - gap * parts.length
@@ -342,7 +362,8 @@ export function SilhouetteView({ id, s, view }: ViewProps) {
             const top = y, hh = 30 + (flex * p.v.length) / view.used, r = hh / p.v.length
             y += hh + gap
             return <g key={p.name}><title>{`${p.name} ${p.v.length.toLocaleString()}행\n평균 ${fmt(mean(p.v), 3)}`}</title>
-              <path d={`M${xs(0)} ${top}${p.v.map((v, i) => `H${xs(v).toFixed(1)}V${(top + (i + 1) * r).toFixed(2)}`).join('')}H${xs(0)}Z`} fill={paint(p.k)} />
+              <path d={`M${xs(0)} ${top}${p.v.map((v, i) => `H${xs(v).toFixed(1)}V${(top + (i + 1) * r).toFixed(2)}`).join('')}H${xs(0)}Z`} fill={paint(p.k)} opacity={hot ? 0.3 : 1} />
+              {hot && p.v.map((v, i) => hot.has(p.ids[i]) && <rect key={i} x={Math.min(xs(0), xs(v))} y={top + i * r} width={Math.max(2, Math.abs(xs(v) - xs(0)))} height={Math.max(1.5, r)} fill={paint(p.k)} />)}
               <text className="label" x={L - 10} y={top + hh / 2} textAnchor="end">{p.name}</text><text className="sub-label" x={L - 10} y={top + hh / 2 + 16} textAnchor="end">평균 {mean(p.v).toFixed(2)}</text></g>
           })}
           <line x1={xs(view.mean)} x2={xs(view.mean)} y1={4} y2={H - 40} stroke="#1f2547" strokeWidth="2" strokeDasharray="6 5" />
