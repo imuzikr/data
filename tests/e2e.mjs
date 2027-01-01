@@ -105,7 +105,11 @@ await page.keyboard.press('Escape')
 
 // 분류를 접으면 새로 고쳐도 접혀 있고, 찾을 때는 접힌 위젯도 나온다.
 const group = page.locator('.shelf h2 button', { hasText: '모델' })
-const tree = page.locator('.shelf section > div button', { hasText: '결정 트리' })
+const tree = page.locator('.shelf .items button', { hasText: '결정 트리' })
+// 처음 누르면 그 위젯으로 가고, 위젯이 보일 때 다시 누르면 접힌다.
+await group.click()
+await page.waitForTimeout(700)
+assert.equal(await tree.count(), 1)
 await group.click()
 await page.reload()
 await says('모델 평가', /^최고 정확도/)
@@ -779,21 +783,31 @@ await page.getByRole('button', { name: '가운데와 고리' }).click()
 await says('점 찍어 데이터 만들기', /^점 140개/)
 await close()
 
-// 위젯 목록을 스크롤해도 고정된 분류 이름의 위와 옆으로 지나가는 위젯이 비치지 않는다.
+// 위젯 목록을 스크롤하면 지나간 분류 이름이 위에, 남은 분류 이름이 아래에 쌓여 늘 모두 보인다. 그 사이로 위젯이 비치지 않는다.
 const leaks = await page.evaluate(async () => {
-  const shelf = document.querySelector('.shelf'), r = shelf.getBoundingClientRect(), out = []
-  for (let y = 7; y < shelf.scrollHeight - shelf.clientHeight; y += 13) {
+  const shelf = document.querySelector('.shelf'), r = shelf.getBoundingClientRect(), out = [], heads = [...shelf.querySelectorAll('h2')]
+  const room = heads.length * heads[0].offsetHeight
+  if (heads.length !== 5 || r.height - room < 150) out.push(`자리 ${r.height} ${room}`)
+  for (let y = 0; y <= shelf.scrollHeight - shelf.clientHeight; y += 13) {
     shelf.scrollTop = y
     await new Promise(requestAnimationFrame)
-    const top = [...shelf.querySelectorAll('h2')].findLast(h => h.getBoundingClientRect().top <= r.top + 1)
-    if (!top) { out.push(`${y}: 고정된 이름 없음`); continue }
-    const low = top.getBoundingClientRect().bottom - 1
-    for (let v = r.top + 1; v < low; v += 3) for (const x of [r.left + 12, r.left + 40, r.left + r.width / 2, r.right - 24]) if (document.elementFromPoint(x, v)?.closest('section > div')) out.push(`${y} ${Math.round(v - r.top)}`)
+    heads.forEach((h, i) => {
+      const b = h.getBoundingClientRect()
+      if (b.top < r.top - 1 || b.bottom > r.bottom + 1 || (i && b.top < heads[i - 1].getBoundingClientRect().bottom - 1)) out.push(`${y} ${h.innerText}`)
+      for (let v = b.top + 1; v < b.bottom - 1; v += 3) for (const x of [r.left + 11, r.left + 40, r.left + r.width / 2, r.right - 24]) if (document.elementFromPoint(x, v)?.closest('.items')) out.push(`${y} ${x} ${v}`)
+    })
   }
   shelf.scrollTop = 0
   return out
 })
 assert.deepEqual(leaks, [])
+// 쌓인 이름을 누르면 접히지 않고 그 위젯으로 간다. 두 번 잇달아 눌러도 접히지 않는다.
+for (const [name, first] of [['평가', '모델 평가'], ['변환', '열 선택'], ['모델', '결정 트리'], ['데이터', '파일']]) {
+  await page.locator('.shelf h2 button', { hasText: name }).dblclick()
+  await page.waitForTimeout(700)
+  const ok = await page.locator('.shelf .items button', { hasText: new RegExp(`^${first}$`) }).evaluate(b => { const r = b.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + 20)?.closest('button') === b })
+  assert.ok(ok, name)
+}
 
 // 어두운 화면을 쓰는 휴대전화에서도 캔버스는 희고, 위젯 단추는 위젯 상자가 열리는 왼쪽에 있다.
 await page.emulateMedia({ colorScheme: 'dark' })
@@ -805,6 +819,10 @@ await page.locator('.palette-open').click()
 await page.getByLabel('위젯 찾기').fill('산점')
 await page.getByRole('button', { name: '검색어 지우기' }).click()
 assert.equal(await page.getByLabel('위젯 찾기').inputValue(), '')
+// 낮은 화면에서는 쌓지 않고 한 줄짜리 바로 가기를 쓴다.
+await page.locator('.jump button', { hasText: '평가' }).click()
+await page.waitForTimeout(700)
+assert.ok(await page.locator('.shelf').evaluate(s => { const r = s.getBoundingClientRect(), b = [...s.querySelectorAll('.items button')].find(b => b.innerText === '모델 평가').getBoundingClientRect(); return b.top >= r.top && b.bottom <= r.bottom + 1 }))
 await page.getByRole('button', { name: '위젯 목록 닫기' }).click()
 await page.locator('.palette').waitFor({ state: 'hidden' })
 await page.locator('.palette-open').click()
