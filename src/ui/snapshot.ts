@@ -180,9 +180,11 @@ function draw(root: Element, range: Scope, title: string, pics: Map<string, HTML
   c.setTransform(scale, 0, 0, scale, -box.x * scale, band - box.y * scale)
   const notes = q(root, '.cnote')
   for (const n of notes) if (n.matches('.k-area')) { plate(c, n, at); const tab = n.querySelector('.tab')!; if (tab.querySelector('.txt:not(.ph)')) { plate(c, tab, at); words(c, n, at) } }
-  c.save(); c.strokeStyle = '#8a91a5'; c.lineWidth = 1.6; c.lineCap = 'round'; c.setLineDash([2, 5])
-  for (const l of q<SVGLineElement>(root, '.tethers line')) { c.beginPath(); c.moveTo(l.x1.baseVal.value, l.y1.baseVal.value); c.lineTo(l.x2.baseVal.value, l.y2.baseVal.value); c.stroke() }
+  c.save(); c.strokeStyle = '#8a91a5'; c.lineWidth = 2.4; c.lineCap = 'round'; c.setLineDash([1, 7])
+  for (const l of q<SVGPathElement>(root, '.ties .string')) c.stroke(new Path2D(l.getAttribute('d')!))
   c.restore()
+  c.fillStyle = '#7d859b'
+  for (const p of q<SVGCircleElement>(root, '.ties .pin')) { c.beginPath(); c.arc(p.cx.baseVal.value, p.cy.baseVal.value, 3.5, 0, 7); c.fill() }
   for (const g of q<SVGGElement>(root, '.thread')) thread(c, g)
   for (const n of notes) if (!n.matches('.k-area')) {
     if (!n.matches('.k-title')) plate(c, n, at)

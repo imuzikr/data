@@ -1,14 +1,15 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Background, BackgroundVariant, BaseEdge, EdgeLabelRenderer, Handle, Position, ReactFlow, SelectionMode, ViewportPortal, getBezierPath, useConnection, useReactFlow,
+  Background, BackgroundVariant, BaseEdge, EdgeLabelRenderer, Handle, Position, ReactFlow, SelectionMode, getBezierPath, useConnection, useReactFlow,
   type ConnectionLineComponentProps, type Edge, type EdgeProps, type Node, type NodeProps,
 } from '@xyflow/react'
 import { Hand, Maximize, Minus, MousePointer2, MoveUpRight, Plus, Settings2, StickyNote, Trash2 } from 'lucide-react'
 import { SPEC, emptyHint, pairings } from '../engine/widgets'
 import { isMark, MARK_COLORS, NOTE, PICKS, stampStep, type NoteColor, type Pick } from '../core/notes'
-import { areaOf, arrowPath, carried, folding, holds, inside, shown, spanned, tether, type Point, type Rect } from '../core/noteLayout'
-import { addMark, addNote, addWidget, attach, canConnect, connect, duplicate, editNote, fresh, moveNodes, openNote, openWindow, removeItems, rename, rewire, toast, useStore } from '../store'
+import { areaOf, arrowPath, carried, folding, holds, inside, shown, spanned, type Point, type Rect } from '../core/noteLayout'
+import { addMark, addNote, addWidget, attach, canConnect, connect, duplicate, editNote, fresh, moveNodes, openNote, openWindow, removeItems, rename, rewire, tieId, toast, useStore } from '../store'
 import { COLOR, Tile } from './icons'
+import { Ties, canTie, type Tied } from './Ties'
 import { NodeMenu, type NodeActs, type NodeMenuAt } from './NodeMenu'
 import NoteView, { MarkView, NotePicks, preset, type NoteNode } from './Notes'
 
@@ -43,10 +44,11 @@ const Bead = memo(({ id, data, selected, dragging }: NodeProps<BeadNode>) => {
     const ok = c.fromHandle.type === 'source' ? canConnect(c.fromNode.id, id) : canConnect(id, c.fromNode.id)
     return ok ? 'ok' : 'dim'
   })
+  const tied = useStore(s => s.tying?.over === id)
   const status = r?.status ?? 'waiting'
   const naming = useStore(s => s.naming === id)
   return (
-    <div className={`bead ${status} ${selected ? 'sel' : ''} ${hint}`} style={{ '--c': COLOR[spec.cat] } as React.CSSProperties}>
+    <div className={`bead ${status} ${selected ? 'sel' : ''} ${tied ? 'ok tied' : hint}`} style={{ '--c': COLOR[spec.cat] } as React.CSSProperties}>
       <div className={`ball ds-node ${selected ? 'is-selected' : ''} ${dragging ? 'is-dragging' : ''}`}>
         {spec.inputs.length > 0 && <Handle type="target" position={Position.Left} aria-label={`${spec.name} 입력`} />}
         <Tile type={data.type} ready={status === 'done' || status === 'running'} />
@@ -133,20 +135,18 @@ const Through = memo((p: EdgeProps<Edge<{ from: string; to: string }>>) => {
 })
 
 const rectOf = (n: AnyNode): Rect => ({ x: n.position.x, y: n.position.y, w: n.measured?.width ?? n.width ?? 0, h: n.measured?.height ?? n.height ?? n.initialHeight ?? 0 })
-/** 위젯과 거기에 붙은 메모를 잇는 점선. 데이터가 흐르는 선과 달리 색도 화살촉도 없다. */
-function Tethers({ nodes }: { nodes: AnyNode[] }) {
+const tiesOf = (nodes: AnyNode[]): Tied[] => {
   const by = new Map(nodes.map(n => [n.id, n]))
-  const all = nodes.flatMap(n => {
-    const to = n.type !== 'bead' && !n.hidden && n.data.kind !== 'stamp' && n.data.anchorId ? by.get(n.data.anchorId as string) : undefined
-    const b = to && rectOf(to), l = b && tether({ ...b, x: b.x + b.w / 2 - 46, w: 92 }, rectOf(n))
-    return l ? [{ id: n.id, l }] : []
+  return nodes.flatMap(n => {
+    if (n.type === 'bead' || n.hidden || !canTie(n.data.kind)) return []
+    const to = by.get(n.data.anchorId as string)
+    return [{ id: n.id, kind: n.data.kind, box: rectOf(n), to: to && !to.hidden ? { id: to.id, box: rectOf(to) } : undefined }]
   })
-  return all.length ? <ViewportPortal><svg className="tethers">{all.map(({ id, l: [a, b] }) => <line key={id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} />)}</svg></ViewportPortal> : null
 }
 
 const nodeTypes = { bead: Bead, note: NoteView, mark: MarkView }
 /** 영역은 연결선보다도 뒤에 깔리고, 이름표와 테두리 말고는 눌리지 않아서 안쪽의 위젯을 그대로 쓸 수 있다. */
-const BEHIND = { zIndex: -1, pointerEvents: 'none' as const }
+const BEHIND = { zIndex: -2, pointerEvents: 'none' as const }
 const isNote = (id?: string | null) => useStore.getState().notes.some(n => n.id === id)
 const TYPING = 'input, textarea'
 const edgeTypes = { thread: Thread, through: Through }
@@ -327,7 +327,12 @@ export function Canvas() {
     addMark({ kind: 'arrow', ...s, text: '', ...(size ? { size } : {}) }, homeOf(s))
     setTool(null)
   }
-  const remove = () => removeItems(nodes.filter(n => n.selected).map(n => n.id), [...picked])
+  const remove = () => {
+    const t = useStore.getState().edgeOpen, chosen = nodes.some(n => n.selected) || picked.size
+    const n = !chosen && gm.find(n => tieId(n.id) === t)
+    if (n) return attach(n.id, null)
+    removeItems(nodes.filter(n => n.selected).map(n => n.id), [...picked])
+  }
 
   /** 위젯은 창을 열고, 메모는 바로 고친다. */
   const show = (id: string) => (isNote(id) ? gm.find(n => n.id === id)?.kind !== 'arrow' && openNote(id) : openWindow(id))
@@ -414,6 +419,8 @@ export function Canvas() {
           const over = document.elementFromPoint(at.clientX, at.clientY)
           // 점이 아니라 위젯 몸통에 놓아도 이어 준다. 이을 수 없으면 connect가 이유를 알려 준다.
           const id = over?.closest('.react-flow__node')?.getAttribute('data-id') ?? c.toNode?.id
+          // 위젯에서 메모로 끌어도 이어진다.
+          if (id && canTie(gm.find(n => n.id === id)?.kind)) return attach(id, c.fromNode.id)
           if (id && !isNote(id)) { if (id !== c.fromNode.id) out ? connect(c.fromNode.id, id) : connect(id, c.fromNode.id) }
           else if (over?.closest('.react-flow__pane') || isNote(id)) useStore.setState({ menu: { sx: at.clientX, sy: at.clientY, ...flow.screenToFlowPosition({ x: at.clientX, y: at.clientY }), [out ? 'from' : 'to']: c.fromNode.id } })
         }}
@@ -422,7 +429,7 @@ export function Canvas() {
         selectionMode={SelectionMode.Partial} minZoom={0.25} maxZoom={2} proOptions={{ hideAttribution: false }}
       >
         <Background variant={BackgroundVariant.Dots} gap={22} size={1.6} color="#d9dce3" />
-        <Tethers nodes={nodes} />
+        <Ties all={tiesOf(nodes)} />
       </ReactFlow>
       {!gn.length && !gm.length && <div className="blank"><h2>빈 캔버스예요</h2><p>{touch
         ? <>위젯 목록에서 <b>예제 데이터</b>나 <b>파일</b>을 눌러 시작하세요.<br />위젯 옆의 반원을 끌면 선으로 이을 수 있어요.</>

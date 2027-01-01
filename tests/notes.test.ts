@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { NOTE, NOTE_KINDS, blankNotes, readNotes, recheck, type Note } from '../src/core/notes'
-import { analysisChanged, anchor, areaOf, arrowPath, carried, ends, folding, inside, join, mend, spanned, tether, twinNote } from '../src/core/noteLayout'
+import { analysisChanged, anchor, areaOf, arrowPath, carried, ends, folding, inside, join, mend, spanned, tie, twinNote } from '../src/core/noteLayout'
 
 describe('작업 파일의 메모', () => {
   it('메모가 없던 때의 파일은 빈 목록으로 읽는다', () => {
@@ -98,8 +98,11 @@ describe('체크와 화살표', () => {
       expect(arrowPath(a, b)).not.toMatch(/NaN/)
     }
   })
-  it('겹친 상자에는 점선이 없다', () => {
-    expect(tether({ x: 0, y: 0, w: 10, h: 10 }, { x: 5, y: 5, w: 10, h: 10 })).toBeNull()
-    expect(tether({ x: 0, y: 0, w: 10, h: 10 }, { x: 30, y: 0, w: 10, h: 10 })).toEqual([{ x: 10, y: 5 }, { x: 30, y: 5 }])
+  it('메모와 위젯을 잇는 선은 데이터가 드나드는 양옆을 피한다', () => {
+    const bead = { x: 300, y: 300, w: 100, h: 100 }, at = (x: number, y: number) => { const t = tie({ x, y, w: 60, h: 40 }, bead); return [t.from, t.to] }
+    expect(at(0, 330)).toEqual(['right', 'top'])
+    expect(at(600, 100)).toEqual(['left', 'top'])
+    expect(at(320, 100)).toEqual(['bottom', 'top'])
+    expect(at(320, 600)).toEqual(['top', 'bottom'])
   })
 })

@@ -33,6 +33,8 @@ interface State extends Board {
   edgeOpen: string | null
   /** 붙일 위젯을 고르고 있는 메모 */
   aiming: string | null
+  /** 메모의 연결점에서 끌고 있는 선. over는 손가락이 올라가 있는 위젯이다. */
+  tying: { id: string; x: number; y: number; over: string | null } | null
   toast: { text: string; key: number } | null
   /** 한 창에서 고른 행. 같은 행이 있는 다른 창이 함께 강조한다. 저장하지도, 다음 위젯으로 보내지도 않는다. */
   linked: Linked | null
@@ -44,7 +46,7 @@ interface State extends Board {
 }
 
 export const useStore = create<State>(() => ({
-  name: '', nodes: [], edges: [], notes: [], past: [], future: [], loaded: 0, results: {}, busy: false, saved: true, windows: [], menu: null, naming: null, aiming: null, edgeOpen: null, toast: null, linked: null, sliding: false, dialog: null, thenWipe: false,
+  name: '', nodes: [], edges: [], notes: [], past: [], future: [], loaded: 0, results: {}, busy: false, saved: true, windows: [], menu: null, naming: null, aiming: null, tying: null, edgeOpen: null, toast: null, linked: null, sliding: false, dialog: null, thenWipe: false,
 }))
 const { getState: get, setState: set } = useStore
 const uid = () => Math.random().toString(36).slice(2, 9)
@@ -105,7 +107,7 @@ function apply(g: Board, more: Partial<State> = {}, force = false) {
     windows: s.windows.filter(w => alive.has(w.id)),
     results: Object.fromEntries(Object.entries(s.results).filter(([k]) => alive.has(k))),
     aiming: g.notes.some(n => n.id === s.aiming) ? s.aiming : null,
-    edgeOpen: g.edges.some(e => e.id === s.edgeOpen) ? s.edgeOpen : null,
+    edgeOpen: g.edges.some(e => e.id === s.edgeOpen) || g.notes.some(n => n.anchorId && tieId(n.id) === s.edgeOpen) ? s.edgeOpen : null,
     linked: relink(s.linked, g.nodes),
     sliding: false,
     ...more,
@@ -288,7 +290,9 @@ export function addMark(m: Omit<Note, 'id' | 'color'> & { color?: NoteColor }, h
   commit(g => ({ notes: home && !note.anchorId ? join([...g.notes, note], home, [id]) : [...g.notes, note] }))
   return id
 }
-export const attach = (id: string, to: string | null) => { commit(g => ({ notes: anchor(g.notes, id, to) })); set({ aiming: null }) }
+/** 메모와 위젯을 잇는 선의 이름. 데이터 연결선과 같은 자리(edgeOpen)에 적는다. */
+export const tieId = (note: string) => `tie:${note}`
+export const attach = (id: string, to: string | null) => { if ((get().notes.find(n => n.id === id)?.anchorId ?? null) !== to) commit(g => ({ notes: anchor(g.notes, id, to) })); set({ aiming: null }) }
 export const gather = (area: string, ids: string[]) => commit(g => ({ notes: join(g.notes, area, ids) }))
 export const ungroup = (ids: string[]) => commit(g => ({ notes: leave(g.notes, ids) }))
 /** 영역이나 메모를 접거나 편다. 감춰질 것의 창과 편집기는 닫는다. */

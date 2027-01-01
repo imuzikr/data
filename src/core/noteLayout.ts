@@ -89,19 +89,16 @@ export function folding(notes: Note[], edges: GEdge[]) {
   return { into, plain, through, count }
 }
 
-/* ── 붙은 메모를 잇는 점선 ─────────────────────── */
+/* ── 메모와 위젯을 잇는 점선 ─────────────────────── */
 
-/** 두 상자의 가장 가까운 테두리를 잇는 선. 겹쳐 있으면 없다. */
-export function tether(a: Rect, b: Rect): [Point, Point] | null {
-  const mid = (p: number, pl: number, q: number, ql: number): [number, number] => {
-    if (p + pl < q) return [p + pl, q]
-    if (q + ql < p) return [p, q + ql]
-    const m = (Math.max(p, q) + Math.min(p + pl, q + ql)) / 2
-    return [m, m]
-  }
-  const [x1, x2] = mid(a.x, a.w, b.x, b.w), [y1, y2] = mid(a.y, a.h, b.y, b.h)
-  return Math.hypot(x1 - x2, y1 - y2) < 6 ? null : [{ x: x1, y: y1 }, { x: x2, y: y2 }]
+export type Side = 'left' | 'right' | 'top' | 'bottom'
+/** 메모(a)에서 위젯(b)으로 가는 선의 두 끝과 나가는 쪽. 위젯의 양옆은 데이터가 드나드는 자리라서 위나 아래에 잇는다. */
+export function tie(a: Rect, b: Rect): { a: Point; from: Side; b: Point; to: Side } {
+  const x = b.x + b.w / 2, above = a.y + a.h <= b.y, below = a.y >= b.y + b.h, over = x > a.x + 8 && x < a.x + a.w - 8
+  const from: Side = over && above ? 'bottom' : over && below ? 'top' : x >= a.x + a.w / 2 ? 'right' : 'left'
+  return { a: sidePoint(a, from), from, b: { x, y: below ? b.y + b.h + 2 : b.y - 3 }, to: below ? 'bottom' : 'top' }
 }
+export const sidePoint = (r: Rect, s: Side): Point => ({ x: s === 'left' ? r.x : s === 'right' ? r.x + r.w : r.x + r.w / 2, y: s === 'top' ? r.y : s === 'bottom' ? r.y + r.h : r.y + r.h / 2 })
 
 /* ── 화살표 ──────────────────────────────────────── */
 

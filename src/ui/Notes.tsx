@@ -3,6 +3,7 @@ import { Handle, NodeResizer, NodeToolbar, Position, useReactFlow, type Node, ty
 import { AArrowDown, AArrowUp, Bold, BoxSelect, ChevronDown, CircleHelp, Copy, Lightbulb, Link2, Link2Off, List as Bullets, ListChecks, ListOrdered, ListTodo, Minimize2, Minus, Pencil, Plus, StickyNote, Trash2, Type } from 'lucide-react'
 import { LISTS, MARK_COLORS, MAX_TEXT, NOTE, NOTE_COLORS, PICKS, SIZES, STAMP_MAX, STAMP_MIN, isMark, lines, stampStep, progress, recheck, type List, type Note, type NoteColor, type NoteKind, type Pick, type Size } from '../core/notes'
 import { arrowPath, ends, FOLD, folding, inside, spanned, type Point } from '../core/noteLayout'
+import { Nubs } from './Ties'
 import { attach, duplicate, editNote, foldNote, openNote, removeItems, toast, useStore } from '../store'
 
 export type NoteNode = Node<Note & Record<string, unknown>, 'note'>
@@ -110,7 +111,7 @@ const NoteView = memo(({ id, data, selected, dragging }: NodeProps<NoteNode>) =>
   const paper = kind === 'memo' || kind === 'question'
   if (paper && data.collapsed) {
     const Icon = kind === 'question' ? CircleHelp : list === 'check' ? ListTodo : StickyNote, first = lines(data.text).find(t => t.trim()) ?? spec.name
-    return <div className={`cnote tiny c-${color} ${selected ? 'sel' : ''}`} role="button" aria-label={`메모 펼치기: ${first}`} title={first} onClick={e => { if (!e.ctrlKey && !e.shiftKey && !e.metaKey && !useStore.getState().aiming) foldNote(id, false) }}><Icon size={25} /></div>
+    return <div className={`cnote tiny c-${color} ${selected ? 'sel' : ''}`} role="button" aria-label={`메모 펼치기: ${first}`} title={first} onClick={e => { if (!e.ctrlKey && !e.shiftKey && !e.metaKey && !useStore.getState().aiming) foldNote(id, false) }}><Icon size={25} /><Nubs id={id} /></div>
   }
   return (
     <div className={`cnote k-${kind} c-${color} s-${size} ${data.bold ? 'bold' : ''} ${data.collapsed ? 'shut' : ''} ${selected ? 'sel' : ''} ${edit ? 'edit' : ''}`} style={{ minHeight: sizing ? '100%' : data.collapsed ? FOLD.h : data.h }}
@@ -131,6 +132,7 @@ const NoteView = memo(({ id, data, selected, dragging }: NodeProps<NoteNode>) =>
       <Bar id={id} data={data} show={selected && !edit && !dragging && !sizing}>
         {kind === 'title' && <><Sizer data={data} set={s => editNote(id, { size: s })} less="글자 작게" more="글자 크게" /><Joiner id={id} data={data} /></>}
       </Bar>
+      {kind !== 'area' && <Nubs id={id} />}
       {kind === 'area' ? <>
         {(['top', 'right', 'bottom', 'left'] as const).map(s => <b key={s} className={`rim at-${s}`} />)}
         {data.collapsed && <Folded area={data} />}
