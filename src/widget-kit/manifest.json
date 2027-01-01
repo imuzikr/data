@@ -398,5 +398,27 @@
     "small": "small/importance.webp",
     "waitingCanvas": "waiting/webp/importance.webp",
     "waitingSmall": "waiting/small/importance.webp"
+  },
+  "input": {
+    "name": "데이터 직접 입력",
+    "category": "데이터",
+    "color": "#EF8E1B",
+    "englishName": "Data Input",
+    "description": "표에 값을 직접 입력해 데이터를 만듭니다.",
+    "canvas": "webp/input.webp",
+    "small": "small/input.webp",
+    "waitingCanvas": "waiting/webp/input.webp",
+    "waitingSmall": "waiting/small/input.webp"
+  },
+  "paint": {
+    "name": "점 찍어 데이터 만들기",
+    "category": "데이터",
+    "color": "#EF8E1B",
+    "englishName": "Paint Data",
+    "description": "좌표에 점을 찍어 데이터를 만듭니다.",
+    "canvas": "webp/paint.webp",
+    "small": "small/paint.webp",
+    "waitingCanvas": "waiting/webp/paint.webp",
+    "waitingSmall": "waiting/small/paint.webp"
   }
-}
+}

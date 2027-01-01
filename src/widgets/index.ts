@@ -1,4 +1,6 @@
 import type { ComponentType } from 'react'
+import { InputView } from './Sheet'
+import { PaintView } from './Paint'
 import { BoxView, DistView, ScatterView } from './charts'
 import { ColumnsView, DatasetView, FileView, RowsView, SaveView, TableView } from './data'
 import { ConfusionView, PredictView, TestView } from './evals'
@@ -10,7 +12,7 @@ import { ContinuizeView, DiscretizeView, FormulaView, GroupByView, StatsView } f
 import type { ViewProps } from './parts'
 
 export const VIEWS: Record<string, ComponentType<ViewProps>> = {
-  file: FileView, dataset: DatasetView, table: TableView, save: SaveView, columns: ColumnsView, rows: RowsView,
+  file: FileView, dataset: DatasetView, input: InputView, paint: PaintView, table: TableView, save: SaveView, columns: ColumnsView, rows: RowsView,
   scatter: ScatterView, dist: DistView, box: BoxView, treeview: TreeViewer,
   tree: TreeView, knn: KnnView, logistic: LogisticView, linear: LinearView, forest: ForestView, bayes: BayesView, svm: SvmView, neural: NeuralView, pca: PcaView,
   sampler: SamplerView, merge: MergeView, impute: ImputeView, corr: CorrView, kmeans: KMeansView,

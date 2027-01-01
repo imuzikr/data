@@ -189,9 +189,10 @@ export function addWidget(type: string, x: number, y: number, o: { from?: string
   })
   return id
 }
-export const setSettings = (id: string, patch: Settings) => {
+/** step이면 잇달아 바꿔도 하나하나 따로 되돌릴 수 있다. */
+export const setSettings = (id: string, patch: Settings, step = false) => {
   if (patch.sel) highlight(id, get().results[id]?.view?.table?.root, patch.sel)
-  commit(g => ({ ...g, nodes: g.nodes.map(n => (n.id === id ? { ...n, settings: { ...n.settings, ...patch } } : n)) }), `${id}:${Object.keys(patch)}`)
+  commit(g => ({ ...g, nodes: g.nodes.map(n => (n.id === id ? { ...n, settings: { ...n.settings, ...patch } } : n)) }), step ? '' : `${id}:${Object.keys(patch)}`)
 }
 /** 슬라이더를 움직이는 동안의 설정. 잇달아 바뀌어도 되돌리기는 한 번이다. */
 export const slide = (id: string, patch: Settings) => { setSettings(id, patch); set({ sliding: true }) }
@@ -349,10 +350,13 @@ function check(p: any): { name: string; files: StoredFile[] } & Board {
 
 /** 지금 작업이 쓰는 데이터 파일 */
 export const dataInUse = () => [...new Set(get().nodes.flatMap(n => files.get(n.settings.fileId) ?? []))]
+/** 작업 파일에 담기는 데이터의 이름. 표에 직접 적은 값에도 이름이나 학번이 있을 수 있어서 파일과 똑같이 알린다. */
+export const dataNames = () => [...dataInUse().map(f => f.name), ...get().nodes.filter(typed).map(n => `${nameOf(n)}에 적은 ${n.settings.rows.length}행`)]
+const typed = (n: GNode) => n.type === 'input' && Array.isArray(n.settings.rows) && n.settings.rows.length > 0
 /** 작업 파일의 내용. 데이터를 빼면 파일 번호도 지워서, 같은 브라우저에서 열어도 원본이 저절로 이어지지 않는다. */
 export function projectText(data: boolean) {
   const { name, nodes, edges, notes } = get()
-  const bare = (n: GNode) => (n.settings.fileId === undefined ? n : { ...n, settings: { ...n.settings, fileId: undefined } })
+  const bare = (n: GNode) => (typed(n) ? { ...n, settings: { ...n.settings, rows: [] } } : n.settings.fileId === undefined ? n : { ...n, settings: { ...n.settings, fileId: undefined } })
   return JSON.stringify({ v: 1, name, nodes: data ? nodes : nodes.map(bare), edges, notes, files: data ? dataInUse() : [] })
 }
 export async function saveProject(data = true) {

@@ -84,6 +84,8 @@ const toNumber = (s: string) => {
   return NUMBER.test(t) ? Number(t.replaceAll(',', '')) : NaN
 }
 
+export const isNumber = (s: string) => !Number.isNaN(toNumber(s))
+
 /** 따옴표, 줄바꿈이 든 칸, BOM을 처리하는 CSV 읽기. 구분자는 첫 줄에서 알아낸다. */
 export function parseDelimited(text: string): string[][] {
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1)

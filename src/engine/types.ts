@@ -13,7 +13,7 @@ export interface GNode { id: string; type: string; x: number; y: number; title?:
 export interface GEdge { id: string; from: string; out: string; to: string; in: string }
 export interface Graph { nodes: GNode[]; edges: GEdge[] }
 
-export interface RunResult { outputs: Record<string, Payload | undefined>; view?: any; summary: string; /** 적지 않으면 done */ status?: 'held' | 'ready' }
+export interface RunResult { outputs: Record<string, Payload | undefined>; view?: any; summary: string; /** 적지 않으면 done */ status?: 'held' | 'ready' | 'waiting' }
 export interface NodeState {
   /** ready: 데이터 없이 학습기 설정만 내보냈다. 아직 배운 것은 없다.
    *  held: 계산은 했지만 사용자가 확인하고 고를 때까지 결과를 내보내지 않는다. */

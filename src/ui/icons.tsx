@@ -3,7 +3,7 @@ import type { Category } from '../engine/widgets'
 
 export const COLOR: Record<Category, string> = { data: '#ef8e1b', transform: '#dd4f78', visual: '#2e86de', model: '#7a5bd0', eval: '#1f9a7c' }
 
-// src/widget-kit은 위젯 키트 v5의 ds-widgets 폴더다. 그림을 바꿀 때는 같은 이름으로 덮어쓴다.
+// src/widget-kit은 위젯 키트 v6의 ds-widgets 폴더다. 그림을 바꿀 때는 같은 이름으로 덮어쓴다.
 const pics = import.meta.glob<string>('../widget-kit/**/*.webp', { eager: true, query: '?url', import: 'default' })
 /** 키트와 앱의 이름이 다른 위젯 */
 const ALIAS: Record<string, string> = { corr: 'correlation', stats: 'columnstats', continuize: 'encode' }

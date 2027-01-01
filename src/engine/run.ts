@@ -4,6 +4,8 @@ import { compute, Unknown } from '../core/formula'
 import { readSliders, valuesOf } from '../core/sliders'
 import { columnStats, groupBy, type Stat, type ColumnStat } from '../core/summary'
 import { continuize, discretize } from '../core/recode'
+import { readSheet, sheetTable } from '../core/sheet'
+import { dotTable, readDots } from '../core/paint'
 import { uniqueName } from '../core/names'
 import { shuffled } from '../core/stats'
 import { DATASETS } from '../datasets'
@@ -36,6 +38,15 @@ export function run(type: string, title: string, s: Settings, inp: Inputs, files
       const d = DATASETS.find(d => d.id === s.id) ?? DATASETS[0]
       const t = buildTable(d.name, parseDelimited(d.csv), { [d.target]: { role: 'target' } })
       return { outputs: { data: t }, view: { table: t }, summary: `${d.name} · ${t.n}행` }
+    }
+    case 'input': {
+      const sheet = readSheet(s), t = sheetTable(title, sheet)
+      if (!t) return { status: 'waiting', outputs: {}, view: {}, summary: '값을 적어 주세요' }
+      return { outputs: { data: t }, view: { table: t, kinds: Object.fromEntries(t.cols.map(c => [c.name, c.kind])) }, summary: shape(t) }
+    }
+    case 'paint': {
+      const t = dotTable(title, readDots(s.dots), !!s.group)
+      return t ? { outputs: { data: t }, view: { table: t }, summary: `점 ${t.n.toLocaleString()}개` } : { status: 'waiting', outputs: {}, view: {}, summary: '점을 찍어 주세요' }
     }
     case 'table':
     case 'scatter': {
