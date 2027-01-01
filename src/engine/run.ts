@@ -139,16 +139,19 @@ export function run(type: string, title: string, s: Settings, inp: Inputs, files
       const models = unique(inp.model as Model[])
       const taken = new Set(t.cols.map(c => c.name))
       const add: Column[] = []
+      const groups: { name: string; cols: string[]; labels: string[] }[] = []
       const scores: { name: string; kind: string; scores: Record<string, number> | null }[] = []
       const name = (n: string) => { let k = n; for (let i = 2; taken.has(k); i++) k = `${n} (${i})`; taken.add(k); return k }
       for (const m of models) {
         const p = predict(m, t)
         add.push(m.target.kind === 'cat' ? catCol(name(m.name), p.value, m.target.cats, 'meta') : numCol(name(m.name), p.value, 'meta'))
         p.proba.forEach((v, k) => add.push(numCol(name(`${m.name}: ${m.target.cats[k]}`), v, 'meta')))
+        const cols = add.slice(-1 - p.proba.length).map(c => c.name)
+        groups.push({ name: cols[0], cols, labels: ['예측', ...p.proba.map((_, k) => m.target.cats[k])] })
         scores.push({ name: m.name, kind: m.target.kind, scores: scoreAgainst(m, t, p) })
       }
       const out = { ...t, cols: [...t.cols, ...add] }
-      return { outputs: { data: out }, view: { table: out, added: add.map(c => c.name), scores }, summary: `${t.n.toLocaleString()}행 예측` }
+      return { outputs: { data: out }, view: { table: out, added: add.map(c => c.name), groups, scores }, summary: `${t.n.toLocaleString()}행 예측` }
     }
     case 'confusion': {
       const e = inp.eval[0] as EvalResult

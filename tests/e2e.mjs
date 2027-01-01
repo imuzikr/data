@@ -276,6 +276,16 @@ assert.equal(await page.locator('.win').count(), 0)
 await page.keyboard.press('Escape')
 assert.equal(await page.locator('.node-menu').count(), 0)
 
+// 예측 표: 모델 이름 아래에 범주별 확률이 좁은 열로 모인다.
+await page.locator('.drop > button').click()
+await page.locator('.drop li button', { hasText: '학습용과 시험용' }).click()
+await says('예측', /행 예측/)
+await node('예측').locator('.ball').dblclick()
+await page.locator('.grid .group', { hasText: '결정 트리' }).waitFor()
+assert.equal(await page.locator('.head .prob').count(), 6)
+assert.ok((await page.locator('.head .prob').first().boundingBox()).width <= 84)
+await close()
+
 // 어두운 화면을 쓰는 휴대전화에서도 캔버스는 희고, 위젯 단추는 위젯 상자가 열리는 왼쪽에 있다.
 await page.emulateMedia({ colorScheme: 'dark' })
 await page.setViewportSize({ width: 719, height: 330 })

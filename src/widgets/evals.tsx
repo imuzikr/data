@@ -65,7 +65,7 @@ export function PredictView({ view }: ViewProps) {
   return (
     <div className="body flush">
       {scored.length > 0 && <div className="pad"><Scores runs={scored.filter((r: { kind: string }) => r.kind === scored[0].kind)} kind={scored[0].kind} /><p className="lead">학습에 쓴 데이터를 그대로 예측하면 점수가 실제보다 높게 나와요.</p></div>}
-      <Grid t={{ ...t, cols: [...t.cols.filter(c => view.added.includes(c.name)), ...t.cols.filter(c => c.role === 'target'), ...t.cols.filter(c => !view.added.includes(c.name) && c.role !== 'target')] }} mark={view.added} />
+      <Grid t={{ ...t, cols: [...t.cols.filter(c => view.added.includes(c.name)), ...t.cols.filter(c => c.role === 'target'), ...t.cols.filter(c => !view.added.includes(c.name) && c.role !== 'target')] }} groups={view.groups} />
     </div>
   )
 }

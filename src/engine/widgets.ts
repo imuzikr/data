@@ -64,7 +64,7 @@ export const WIDGETS: WidgetSpec[] = [
   },
   {
     type: 'predict', name: '예측', en: 'Predictions', cat: 'eval', hint: '학습된 모델로 새 데이터의 답을 구합니다.',
-    inputs: [data(), { id: 'model', label: '모델', type: 'model', many: true }], outputs: [data('data', '예측 결과')], defaults: {}, size: [660, 440],
+    inputs: [data(), { id: 'model', label: '모델', type: 'model', many: true }], outputs: [data('data', '예측 결과')], defaults: {}, size: [720, 600],
   },
   { type: 'confusion', name: '혼동 행렬', en: 'Confusion Matrix', cat: 'eval', hint: '무엇을 무엇으로 헷갈렸는지 봅니다.', inputs: [{ id: 'eval', label: '평가 결과', type: 'eval' }], outputs: [picked], defaults: { run: 0, cells: [] }, size: [540, 530] },
 
