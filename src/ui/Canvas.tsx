@@ -3,7 +3,7 @@ import {
   Background, BackgroundVariant, BaseEdge, EdgeLabelRenderer, Handle, Position, ReactFlow, SelectionMode, getBezierPath, useConnection, useReactFlow,
   type ConnectionLineComponentProps, type Edge, type EdgeProps, type Node, type NodeProps,
 } from '@xyflow/react'
-import { Maximize, Minus, Plus, Trash2 } from 'lucide-react'
+import { Hand, Maximize, Minus, MousePointer2, Plus, Trash2 } from 'lucide-react'
 import { SPEC, pairings } from '../engine/widgets'
 import { addWidget, canConnect, connect, duplicate, moveNodes, openWindow, removeItems, rewire, useStore } from '../store'
 import { Art, COLOR } from './icons'
@@ -92,6 +92,8 @@ export function Canvas() {
   const [nodes, setNodes] = useState<BeadNode[]>([])
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const touch = useMemo(() => matchMedia('(pointer: coarse)').matches, [])
+  // 빈 곳을 끌면 마우스에서는 여러 위젯을 고르고, 손가락으로 쓰는 기기에서는 화면을 옮긴다.
+  const [hand, setHand] = useState(touch)
   // 저장소의 위젯을 화면용으로 옮긴다. 측정된 크기와 선택 상태는 유지한다.
   useEffect(() => {
     setNodes(old => {
@@ -156,12 +158,16 @@ export function Canvas() {
           else if (over?.closest('.react-flow__pane')) useStore.setState({ menu: { sx: at.clientX, sy: at.clientY, ...flow.screenToFlowPosition({ x: at.clientX, y: at.clientY }), [out ? 'from' : 'to']: c.fromNode.id } })
         }}
         connectionLineComponent={Loose} connectionRadius={34} deleteKeyCode={null} zoomOnDoubleClick={false}
+        selectionOnDrag={!hand} panOnDrag={hand ? true : [1]} panOnScroll
         selectionMode={SelectionMode.Partial} minZoom={0.25} maxZoom={2} proOptions={{ hideAttribution: false }}
       >
         <Background variant={BackgroundVariant.Dots} gap={22} size={1.6} color="#d9dce3" />
       </ReactFlow>
       {!gn.length && <div className="blank"><h2>빈 캔버스예요</h2><p>왼쪽에서 <b>예제 데이터</b>나 <b>파일</b>을 끌어다 놓으며 시작하세요.<br />빈 곳을 오른쪽 클릭하면 위젯을 바로 찾을 수 있어요.</p></div>}
       <div className="zoom">
+        <button onClick={() => setHand(false)} aria-pressed={!hand} aria-label="선택 도구" title="선택 도구: 빈 곳을 끌어 여러 위젯 고르기"><MousePointer2 size={18} /></button>
+        <button onClick={() => setHand(true)} aria-pressed={hand} aria-label="이동 도구" title="이동 도구: 끌어서 화면 옮기기 (선택 도구에서는 Space를 누른 채 끌기)"><Hand size={18} /></button>
+        <i />
         <button onClick={() => void flow.zoomIn({ duration: 150 })} aria-label="확대"><Plus size={18} /></button>
         <button onClick={() => void flow.zoomOut({ duration: 150 })} aria-label="축소"><Minus size={18} /></button>
         <button onClick={() => fit()} aria-label="전체 보기" title="전체 보기"><Maximize size={17} /></button>

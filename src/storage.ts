@@ -26,6 +26,10 @@ const KEY = 'ieum.project.v1'
 export const loadLocal = (): string | null => { try { return localStorage.getItem(KEY) } catch { return null } }
 export const saveLocal = (v: string): boolean => { try { localStorage.setItem(KEY, v); return true } catch { return false } }
 
+const FOLDED = 'ieum.folded.v1'
+export const loadFolded = (): string[] => { try { const v = JSON.parse(localStorage.getItem(FOLDED) ?? '[]'); return Array.isArray(v) ? v : [] } catch { return [] } }
+export const saveFolded = (ids: string[]) => { try { localStorage.setItem(FOLDED, JSON.stringify(ids)) } catch { /* 저장이 막혀 있으면 이번 화면에서만 접힌다 */ } }
+
 /* 미리보기 화면(claude.ai)에서는 브라우저의 내려받기가 막혀 있어 제공되는 기능을 대신 쓴다. */
 const hosted: { use(n: string): Promise<any> } | undefined = (window as any).claude
 const hostSave = hosted?.use ? hosted.use('downloads').catch(() => null) : null

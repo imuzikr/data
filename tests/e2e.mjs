@@ -43,6 +43,31 @@ await close()
 await page.keyboard.press('Control+z')
 await says('데이터 표', /선택한 데이터가 없어요/)
 
+// 빈 곳을 끌면 캔버스는 그대로 있고 여러 위젯이 골라지며, 함께 움직인다.
+const view = () => page.locator('.react-flow__viewport').getAttribute('style')
+const at = async name => { const r = await node(name).locator('.ball').boundingBox(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } }
+const drag = async (a, b) => { await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 8 }); await page.mouse.up() }
+const before = await view(), top = await at('로지스틱 회귀'), low = await at('결정 트리')
+await drag({ x: top.x - 90, y: top.y - 60 }, { x: low.x + 70, y: low.y + 40 })
+assert.deepEqual((await page.locator('.bead.sel strong').allInnerTexts()).sort(), ['결정 트리', '로지스틱 회귀'])
+assert.equal(await view(), before)
+await drag(top, { x: top.x + 60, y: top.y })
+assert.ok((await at('결정 트리')).x > low.x + 40)
+await page.keyboard.press('Control+z')
+
+// 분류를 접으면 새로 고쳐도 접혀 있고, 찾을 때는 접힌 위젯도 나온다.
+const group = page.locator('.shelf h2 button', { hasText: '모델' })
+const tree = page.locator('.shelf section > div button', { hasText: '결정 트리' })
+await group.click()
+await page.reload()
+await says('모델 평가', /^최고 정확도/)
+assert.equal(await tree.count(), 0)
+await page.getByLabel('위젯 찾기').fill('결정')
+await tree.waitFor()
+await page.getByLabel('위젯 찾기').fill('')
+await group.click()
+await tree.waitFor()
+
 // 빈 캔버스에서 직접 만든다. 이을 수 없으면 이유를 알려 준다.
 await page.getByRole('button', { name: '새로' }).click()
 await add('파일', 120, 200)
