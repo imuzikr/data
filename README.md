@@ -11,6 +11,7 @@ npm test         # 계산과 엔진 시험
 npm run build    # dist/에 배포용 파일 생성
 ```
 
+`main`에 올리면 `.github/workflows/pages.yml`이 시험과 빌드를 거쳐 https://imuzikr.github.io/data/ 에 배포합니다. 저장소 Settings > Pages의 Source는 "GitHub Actions"로 둡니다.
 `dist/`는 정적 파일이라 GitHub Pages, Cloudflare Pages, Netlify 어디에나 그대로 올릴 수 있습니다.
 브라우저로 눌러 보는 시험은 `tests/e2e.mjs` 첫머리의 설명을 따르세요.
 
