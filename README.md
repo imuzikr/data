@@ -44,6 +44,6 @@ src/store.ts  작업 상태, 되돌리기, 저장
 - 붓꽃, 와인: UCI Machine Learning Repository, CC BY 4.0 (열 이름을 한국어로 옮김)
 - 펭귄: palmerpenguins, CC0 (열 이름과 범주를 한국어로 옮김)
 - 공부 시간과 점수: 수업용으로 만든 가상 데이터
-- 글꼴: Pretendard, SIL Open Font License 1.1
+- 글꼴: Pretendard, SIL Open Font License 1.1 (전문: `public/fonts/LICENSE.txt`)
 
 이 프로젝트는 Orange Data Mining의 공식 제품이 아니며, 그 코드나 그림을 포함하지 않습니다.
