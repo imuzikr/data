@@ -158,6 +158,30 @@ await page.getByRole('button', { name: '전체 데이터, 150행' }).waitFor()
 await node('데이터 표').locator('img[data-state=ready]').waitFor()
 assert.ok(await page.locator('img.ds-widget').evaluateAll(l => l.every(i => i.complete && i.naturalWidth > 0)))
 
+// 산점도 꾸미기: 그림은 바뀌지만 상관계수와 뒤로 보내는 값은 그대로다.
+await node('산점도').dblclick()
+await page.getByRole('button', { name: '꾸미기' }).click()
+await page.getByLabel('추세선').check()
+const rText = () => page.locator('.win text.r').allTextContents()
+const ink = () => page.locator('.win .plot canvas').evaluate(c => c.toDataURL())
+const r0 = await rText(), i0 = await ink()
+for (const [name, v] of [['점 크기', '9'], ['불투명도', '30'], ['흩뿌리기', '5']]) {
+  const was = await ink()
+  await page.getByLabel(name).fill(v)
+  await page.waitForTimeout(60)
+  assert.notEqual(await ink(), was, name)
+}
+assert.deepEqual(await rText(), r0)
+await page.waitForTimeout(500)
+assert.equal(await page.getByLabel('흩뿌리기').inputValue(), '5')
+await page.getByLabel('범주마다 따로').check()
+assert.equal((await rText()).length, 3)
+await page.getByLabel('범주마다 따로').uncheck()
+await page.getByRole('button', { name: '처음 모습으로' }).click()
+await page.waitForTimeout(400)
+assert.equal(await ink(), i0)
+await close()
+
 // 어두운 화면을 쓰는 휴대전화에서도 캔버스는 희고, 위젯 단추는 위젯 상자가 열리는 왼쪽에 있다.
 await page.emulateMedia({ colorScheme: 'dark' })
 await page.setViewportSize({ width: 719, height: 330 })

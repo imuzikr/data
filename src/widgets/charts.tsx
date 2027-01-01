@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { SlidersHorizontal } from 'lucide-react'
 import { cell, features, fmt, target, type Column, type Table } from '../core/table'
 import { extent, linreg, mean, present, quantile, rng, sd, ticks } from '../core/stats'
-import { Legend, Pick, byName, cats, names, nums, paint, ramp, telling, useSet, useSize, type ViewProps } from './parts'
+import { Check, Legend, Pick, byName, cats, names, nums, paint, ramp, telling, useSet, useSize, type ViewProps } from './parts'
 
 const pad = { l: 56, r: 16, t: 12, b: 44 }
 const roomy = ([a, b]: [number, number], k = 0.05): [number, number] => (b > a ? [a - (b - a) * k, b + (b - a) * k] : [a - 1, b + 1])
@@ -17,6 +18,32 @@ function Axes({ w, h, x, y, xs, ys, xt, yt }: { w: number; h: number; x: string;
   )
 }
 
+/** 점의 모양. 넓이가 비슷하게 보이도록 크기를 맞춘다. */
+const SHAPES: ((r: number) => string)[] = [
+  r => `M${-r} 0A${r} ${r} 0 1 0 ${r} 0A${r} ${r} 0 1 0 ${-r} 0Z`,
+  r => { const a = r * 0.89; return `M${-a} ${-a}H${a}V${a}H${-a}Z` },
+  r => { const a = r * 1.25; return `M0 ${-a}L${a} ${a * 0.75}H${-a}Z` },
+  r => { const a = r * 1.28; return `M0 ${-a}L${a} 0L0 ${a}L${-a} 0Z` },
+  r => { const a = r * 1.2, b = r * 0.42; return `M${-b} ${-a}H${b}V${-b}H${a}V${b}H${b}V${a}H${-b}V${b}H${-a}V${-b}H${-b}Z` },
+  r => { const a = r * 1.25; return `M0 ${a}L${a} ${-a * 0.75}H${-a}Z` },
+]
+const shapeable = (c: Column) => c.kind === 'cat' && c.cats.length <= SHAPES.length
+
+/** 끄는 동안 곧바로 그려 보고, 잠깐 멈추면 저장하는 값. 저장할 때마다 뒤 위젯이 다시 계산되기 때문이다. */
+function useLive(s: ViewProps['s'], save: (p: ViewProps['s']) => void) {
+  const [live, setLive] = useState<ViewProps['s']>({})
+  const wait = useRef<{ t: number; p: ViewProps['s'] }>({ t: 0, p: {} })
+  const flush = () => { clearTimeout(wait.current.t); const p = wait.current.p; wait.current.p = {}; if (Object.keys(p).length) save(p) }
+  useEffect(() => setLive({ ...wait.current.p }), [s])
+  useEffect(() => flush, [])
+  const tweak = (p: ViewProps['s']) => { setLive(l => ({ ...l, ...p })); Object.assign(wait.current.p, p); clearTimeout(wait.current.t); wait.current.t = window.setTimeout(flush, 250) }
+  return [{ ...s, ...live }, tweak] as const
+}
+
+const Tune = ({ label, value, min, max, step, show, onChange }: { label: string; value: number; min: number; max: number; step: number; show: string; onChange: (v: number) => void }) => (
+  <label className="tune"><span>{label}</span><input type="range" aria-label={label} min={min} max={max} step={step} value={value} onChange={e => onChange(+e.target.value)} /><output>{show}</output></label>
+)
+
 export function ScatterView({ id, s, view }: ViewProps) {
   const set = useSet(id)
   const t: Table = view.table
@@ -31,19 +58,38 @@ export function ScatterView({ id, s, view }: ViewProps) {
   const cy = byName(t, s.y) ?? (tg?.kind === 'num' ? tg : best[1] ?? list[1] ?? list[0])
   const cx = byName(t, s.x) ?? best.find(c => c !== cy) ?? list[0]
   const color = s.color === '' ? undefined : byName(t, s.color) ?? (tg?.kind === 'cat' ? tg : undefined)
-  const size = byName(t, s.size), label = byName(t, s.label)
-  const [more, setMore] = useState(!!(s.size || s.label || s.jitter))
+  const size = byName(t, s.size), label = byName(t, s.label), by = byName(t, s.shape)
+  const shape = by && shapeable(by) ? by : undefined
+  const [more, setMore] = useState(!!(s.size || s.label || s.shape))
+  const [look, tweak] = useLive(s, set)
+  // 점이 많을수록 작고 옅게 그리는 것이 기본이고, 직접 정하면 그 값을 따른다.
+  const pt: number = look.pt ?? (t.n > 5000 ? 2.5 : t.n > 1000 ? 3.5 : 5), alpha: number = look.alpha ?? (t.n > 5000 ? 50 : 80)
+  // 예전 작업 파일에는 켜고 끄는 값만 들어 있다.
+  const jitter: number = look.jitter === true ? 2 : look.jitter || 0
   const d = useMemo(() => {
     if (!cx || !cy || w < 120 || h < 120) return null
-    const ex = roomy(extent(cx.num)), ey = roomy(extent(cy.num))
+    const ax = extent(cx.num), ay = extent(cy.num), j = jitter / 100
+    const ex = roomy(ax, 0.05 + j), ey = roomy(ay, 0.05 + j)
     const xs = (v: number) => pad.l + ((v - ex[0]) / (ex[1] - ex[0])) * (w - pad.l - pad.r)
     const ys = (v: number) => h - pad.b - ((v - ey[0]) / (ey[1] - ey[0])) * (h - pad.t - pad.b)
     const px = new Float32Array(t.n), py = new Float32Array(t.n)
     const ok: number[] = []
-    for (let i = 0; i < t.n; i++) { px[i] = xs(cx.num[i]); py[i] = ys(cy.num[i]); if (s.jitter) { const r = rng(t.ids[i] * 7919 + 1); px[i] += (r() - 0.5) * 18; py[i] += (r() - 0.5) * 18 } if (!Number.isNaN(px[i]) && !Number.isNaN(py[i])) ok.push(i) }
+    // 흩는 것은 화면 위치뿐이다. 값, 추세선, 상관계수는 원래 데이터를 그대로 쓴다.
+    const rx = Math.abs(xs(ax[1]) - xs(ax[0])) * j, ry = Math.abs(ys(ay[1]) - ys(ay[0])) * j
+    for (let i = 0; i < t.n; i++) {
+      px[i] = xs(cx.num[i]); py[i] = ys(cy.num[i])
+      if (j) { const q = rng(t.ids[i] * 7919 + 1), a = q() * 6.2832, m = Math.sqrt(q()); px[i] += rx * m * Math.cos(a); py[i] += ry * m * Math.sin(a) }
+      if (!Number.isNaN(px[i]) && !Number.isNaN(py[i])) ok.push(i)
+    }
     return { ex, ey, xs, ys, px, py, ok, xt: ticks(ex[0], ex[1], w / 90), yt: ticks(ey[0], ey[1], h / 60) }
-  }, [cx, cy, w, h, t, s.jitter])
-  const line = useMemo(() => (s.line && d && d.ok.length > 2 ? linreg(d.ok.map(i => cx.num[i]), d.ok.map(i => cy.num[i])) : null), [s.line, d, cx, cy])
+  }, [cx, cy, w, h, t, jitter])
+  const lines = useMemo(() => {
+    if (!s.line || !cx || !cy) return []
+    const ok = Array.from({ length: t.n }, (_, i) => i).filter(i => !Number.isNaN(cx.num[i]) && !Number.isNaN(cy.num[i]))
+    const fit = (rows: number[]) => linreg(rows.map(i => cx.num[i]), rows.map(i => cy.num[i]))
+    if (!s.each || color?.kind !== 'cat') return ok.length > 2 ? [{ ...fit(ok), name: '상관계수', paint: '' }] : []
+    return color.cats.flatMap((name, k) => { const rows = ok.filter(i => color.num[i] === k); return rows.length > 2 ? [{ ...fit(rows), name, paint: paint(k) }] : [] })
+  }, [s.line, s.each, t, cx, cy, color])
   useEffect(() => {
     if (!d) return
     const c = canvas.current!
@@ -53,20 +99,21 @@ export function ScatterView({ id, s, view }: ViewProps) {
     g.scale(k, k)
     const sel = new Set<number>(s.sel)
     const range = color?.kind === 'num' ? extent(color.num) : null
-    const r = t.n > 5000 ? 2.4 : t.n > 1000 ? 3.4 : 5
     const sr = size ? extent(size.num) : null
-    const radius = (i: number) => { if (!sr) return r; const v = size!.num[i]; return Number.isNaN(v) ? 2 : 2.5 + 8.5 * Math.sqrt((v - sr[0]) / (sr[1] - sr[0] || 1)) }
+    const radius = (i: number) => { if (!sr) return pt; const v = size!.num[i]; return Number.isNaN(v) ? pt * 0.4 : pt * (0.5 + 1.7 * Math.sqrt((v - sr[0]) / (sr[1] - sr[0] || 1))) }
     // color-mix는 캔버스마다 지원이 달라 숫자 색은 미리 계산해 둔 단계로 칠한다.
     const steps = Array.from({ length: 21 }, (_, i) => mix(i / 20))
+    const edge = (p?: Path2D) => { g.globalAlpha = 1; g.lineWidth = 1.5; g.strokeStyle = '#1f2547'; if (p) g.stroke(p); else g.stroke() }
     const pass = (chosen: boolean) => {
       for (const i of d.ok) {
         const on = !sel.size || sel.has(t.ids[i])
         if (sel.size ? on !== chosen : chosen) continue
         const v = color ? color.num[i] : 0
         g.fillStyle = !color ? '#2e86de' : range ? (Number.isNaN(v) ? '#c9ccd3' : steps[Math.round(((v - range[0]) / (range[1] - range[0] || 1)) * 20)]) : paint(v)
-        g.globalAlpha = (sel.size && !on) || (focus !== null && color?.kind === 'cat' && v !== focus) ? 0.13 : t.n > 5000 ? 0.5 : 0.8
-        g.beginPath(); g.arc(d.px[i], d.py[i], radius(i), 0, 6.2832); g.fill()
-        if (chosen) { g.globalAlpha = 1; g.lineWidth = 1.5; g.strokeStyle = '#1f2547'; g.stroke() }
+        g.globalAlpha = (sel.size && !on) || (focus !== null && color?.kind === 'cat' && v !== focus) ? Math.min(0.13, alpha / 100) : alpha / 100
+        const kind = shape ? shape.num[i] : 0
+        if (!kind || Number.isNaN(kind)) { g.beginPath(); g.arc(d.px[i], d.py[i], radius(i), 0, 6.2832); g.fill(); if (chosen) edge() }
+        else { const p = new Path2D(SHAPES[kind](radius(i))); g.save(); g.translate(d.px[i], d.py[i]); g.fill(p); if (chosen) edge(p); g.restore() }
       }
     }
     pass(false); pass(true)
@@ -76,7 +123,7 @@ export function ScatterView({ id, s, view }: ViewProps) {
       g.globalAlpha = 1; g.font = '600 12px "Pretendard Variable", sans-serif'; g.textBaseline = 'middle'
       for (const i of who.slice(0, 200)) { const s = cell(label, i); g.lineWidth = 3.5; g.strokeStyle = '#fff'; g.strokeText(s, d.px[i] + radius(i) + 4, d.py[i]); g.fillStyle = '#1f2547'; g.fillText(s, d.px[i] + radius(i) + 4, d.py[i]) }
     }
-  }, [d, color, size, label, s.sel, focus, t, w, h])
+  }, [d, color, size, shape, label, s.sel, focus, t, w, h, pt, alpha])
   if (!cx || !cy) return <div className="empty"><p>숫자로 된 열이 두 개 이상 있어야 그릴 수 있어요.</p></div>
   const at = (e: React.PointerEvent) => { const r = ref.current!.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] as const }
   return (
@@ -86,16 +133,27 @@ export function ScatterView({ id, s, view }: ViewProps) {
         <button className="swap" title="축 바꾸기" aria-label="가로축과 세로축 바꾸기" onClick={() => set({ x: cy.name, y: cx.name })}>⇄</button>
         <Pick label="세로축" value={cy.name} options={list.map(c => c.name)} onChange={y => set({ y })} />
         <Pick label="색" value={color?.name ?? ''} none="한 가지 색" options={names(t, c => c.kind !== 'text')} onChange={color => set({ color })} />
-        <label className="check"><input type="checkbox" checked={!!s.line} onChange={e => set({ line: e.target.checked })} />추세선</label>
-        <button className="ghost more" aria-expanded={more} onClick={() => setMore(!more)}>{more ? '접기' : '더 꾸미기'}</button>
-        {more && <div className="controls bare">
-          <Pick label="크기" value={size?.name ?? ''} none="모두 같게" options={list.map(c => c.name)} onChange={size => set({ size })} />
-          <Pick label="이름표" value={label?.name ?? ''} none="붙이지 않음" options={names(t)} onChange={label => set({ label })} />
-          <label className="check"><input type="checkbox" checked={!!s.jitter} onChange={e => set({ jitter: e.target.checked })} />겹친 점 흩기</label>
-        </div>}
+        <button className="ghost more" aria-expanded={more} onClick={() => setMore(!more)}><SlidersHorizontal size={16} />꾸미기</button>
       </div>
+      <div className="panes">
+      {more && <div className="tunes">
+        <Tune label="점 크기" min={1} max={14} step={0.5} value={pt} show={String(pt)} onChange={pt => tweak({ pt })} />
+        <Tune label="불투명도" min={5} max={100} step={5} value={alpha} show={`${alpha}%`} onChange={alpha => tweak({ alpha })} />
+        <Tune label="흩뿌리기" min={0} max={10} step={0.5} value={jitter} show={jitter ? `${jitter}%` : '끔'} onChange={jitter => tweak({ jitter })} />
+        <div className="ticks"><Check label="추세선" on={!!s.line} set={line => set({ line })} />
+          {color?.kind === 'cat' && <Check label="범주마다 따로" on={!!s.each} off={!s.line} set={each => set({ each })} />}</div>
+        <div className="picks">
+          <Pick label="크기 변수" value={size?.name ?? ''} none="모두 같게" options={list.map(c => c.name)} onChange={size => set({ size })} />
+          <Pick label="모양 변수" value={shape?.name ?? ''} none="모두 동그라미" options={names(t, shapeable)} onChange={shape => set({ shape })} />
+          <Pick label="이름표" value={label?.name ?? ''} none="붙이지 않음" options={names(t)} onChange={label => set({ label })} />
+        </div>
+        {jitter > 0 && <p>화면에서만 흩어요. 값과 추세선은 그대로예요.</p>}
+        {(look.pt !== undefined || look.alpha !== undefined || jitter > 0) && <button className="ghost" onClick={() => tweak({ pt: undefined, alpha: undefined, jitter: 0 })}>처음 모습으로</button>}
+      </div>}
+      <div className="pane">
       {more && label && !s.sel.length && d && d.ok.length > 80 && <p className="hint">점이 많아서, 끌어서 고른 점에만 이름표를 붙입니다.</p>}
-      {color?.kind === 'cat' && <Legend col={color} on={setFocus} off={focus} />}
+      {color?.kind === 'cat' && color !== shape && <Legend col={color} on={setFocus} off={focus} />}
+      {shape && <ul className="legend">{shape.cats.map((c, k) => <li key={c}><svg width="14" height="14" viewBox="-7 -7 14 14"><path d={SHAPES[k](4.8)} fill={shape === color ? paint(k) : '#636a80'} /></svg>{c}</li>)}</ul>}
       {color?.kind === 'num' && <div className="scale"><span>{fmt(extent(color.num)[0])}</span><i style={{ background: `linear-gradient(90deg, ${ramp(0)}, ${ramp(1)})` }} /><span>{fmt(extent(color.num)[1])}</span></div>}
       <div className="plot" ref={ref}
         onPointerDown={e => { if (e.button || !d) return; e.currentTarget.setPointerCapture(e.pointerId); const [x, y] = at(e); setBox([x, y, x, y]); setTip(null) }}
@@ -118,26 +176,28 @@ export function ScatterView({ id, s, view }: ViewProps) {
             for (const i of d.ok) { const q = (d.px[i] - x0) ** 2 + (d.py[i] - y0) ** 2; if (q < bd) { bd = q; bi = i } }
             hit = bi < 0 ? [] : [t.ids[bi]]
           } else hit = d.ok.filter(i => d.px[i] >= x0 && d.px[i] <= x1 && d.py[i] >= y0 && d.py[i] <= y1).map(i => t.ids[i])
-          const next = e.shiftKey ? [...new Set([...s.sel, ...hit])] : hit
+          const tap = small && e.pointerType === 'touch'
+          const next = tap && hit.length && s.sel.includes(hit[0]) ? s.sel.filter((v: number) => v !== hit[0]) : e.shiftKey || (tap && hit.length) ? [...new Set([...s.sel, ...hit])] : hit
           if (next.length || s.sel.length) set({ sel: next })
         }}
         onPointerCancel={() => setBox(null)} onPointerLeave={() => setTip(null)}>
         {d && <svg width={w} height={h} aria-label={`${cx.name}과 ${cy.name}의 산점도`} role="img"><Axes w={w} h={h} x={cx.name} y={cy.name} {...d} /></svg>}
         <canvas ref={canvas} style={{ width: w, height: h }} />
         <svg width={w} height={h} className="over">
-          {line && d && (() => {
-            const f = (v: number) => line.intercept + line.slope * v
-            return <><clipPath id={`c${id}`}><rect x={pad.l} y={pad.t} width={Math.max(0, w - pad.l - pad.r)} height={Math.max(0, h - pad.t - pad.b)} /></clipPath>
-              <line className="trend" clipPath={`url(#c${id})`} x1={d.xs(d.ex[0])} x2={d.xs(d.ex[1])} y1={d.ys(f(d.ex[0]))} y2={d.ys(f(d.ex[1]))} />
-              <text className="r" x={line.slope > 0 ? pad.l + 8 : w - pad.r - 6} y={pad.t + 16} textAnchor={line.slope > 0 ? 'start' : 'end'}>상관계수 r = {line.r.toFixed(2)}</text></>
-          })()}
+          {d && lines.length > 0 && <><clipPath id={`c${id}`}><rect x={pad.l} y={pad.t} width={Math.max(0, w - pad.l - pad.r)} height={Math.max(0, h - pad.t - pad.b)} /></clipPath>
+            {lines.map((l, k) => {
+              const f = (v: number) => l.intercept + l.slope * v, up = lines[0].slope > 0
+              return <g key={l.name}><line className="trend" style={l.paint ? { stroke: l.paint } : undefined} clipPath={`url(#c${id})`} x1={d.xs(d.ex[0])} x2={d.xs(d.ex[1])} y1={d.ys(f(d.ex[0]))} y2={d.ys(f(d.ex[1]))} />
+                {k < 5 && <text className="r" style={l.paint ? { fill: l.paint } : undefined} x={up ? pad.l + 8 : w - pad.r - 6} y={pad.t + 16 + k * 18} textAnchor={up ? 'start' : 'end'}>{l.name} r = {l.r.toFixed(2)}</text>}</g>
+            })}</>}
           {box && <rect className="lasso" x={Math.min(box[0], box[2])} y={Math.min(box[1], box[3])} width={Math.abs(box[2] - box[0])} height={Math.abs(box[3] - box[1])} />}
         </svg>
         {tip && <div className="tipbox" style={{ left: Math.min(tip.x + 12, w - 170), top: Math.max(4, Math.min(tip.y - 12, h - 96)) }}>
           <b>{t.ids[tip.i] + 1}번 행</b>{[cx, cy, ...(color && color !== cx && color !== cy ? [color] : [])].map(c => <span key={c.name}>{c.name} <em>{c.kind === 'cat' ? c.cats[c.num[tip.i]] ?? '비어 있음' : fmt(c.num[tip.i])}</em></span>)}
         </div>}
       </div>
-      <footer>{s.sel.length ? <><b>{s.sel.length.toLocaleString()}개 선택</b><button onClick={() => set({ sel: [] })}>선택 지우기</button></> : <span>끌어서 점을 고르면 다음 위젯으로 보낼 수 있어요. Shift를 누르면 더해집니다.</span>}
+      </div></div>
+      <footer>{s.sel.length ? <><b>{s.sel.length.toLocaleString()}개 선택</b><button onClick={() => set({ sel: [] })}>선택 지우기</button></> : <><span className="by-mouse">끌어서 점을 고르면 다음 위젯으로 보낼 수 있어요. Shift를 누르면 더해집니다.</span><span className="by-touch">끌거나 눌러서 점을 골라 보세요.</span></>}
         {d && d.ok.length < t.n && <span>비어 있는 값이 있는 {t.n - d.ok.length}행은 뺐어요.</span>}</footer>
     </div>
   )
