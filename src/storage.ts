@@ -1,6 +1,7 @@
 /** 워크플로는 localStorage에, 열어 본 파일은 IndexedDB에 둔다. 저장이 막힌 환경에서도 앱은 동작한다. */
 export interface StoredFile { id: string; name: string; text: string }
 
+/* 'ieum'은 처음 이름이다. 바꾸면 이미 저장된 작업을 잃으므로 저장소 이름은 그대로 둔다. */
 const open = () => new Promise<IDBDatabase>((ok, no) => {
   const r = indexedDB.open('ieum', 1)
   r.onupgradeneeded = () => r.result.createObjectStore('files', { keyPath: 'id' })

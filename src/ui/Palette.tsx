@@ -38,7 +38,7 @@ export function Palette() {
                 <div>
                   {items.map(w => (
                     <button key={w.type} draggable onClick={() => add(w.type)} onPointerEnter={() => setTip(w)} onFocus={() => setTip(w)}
-                      onDragStart={e => { e.dataTransfer.setData('application/x-ieum', w.type); e.dataTransfer.effectAllowed = 'copy'; const b = e.currentTarget.querySelector('i')!; e.dataTransfer.setDragImage(b, 21, 21) }}>
+                      onDragStart={e => { e.dataTransfer.setData('application/x-dstudio', w.type); e.dataTransfer.effectAllowed = 'copy'; const b = e.currentTarget.querySelector('i')!; e.dataTransfer.setDragImage(b, 21, 21) }}>
                       <i><Art type={w.type} size={22} /></i>{w.name}
                     </button>
                   ))}

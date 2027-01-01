@@ -124,9 +124,9 @@ export function Canvas() {
       if (e.key === 'Enter') { const n = nodes.filter(n => n.selected); if (n.length === 1 && !(e.target as HTMLElement).matches('button')) openWindow(n[0].id) }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); const ids = nodes.filter(n => n.selected).map(n => n.id); if (ids.length) duplicate(ids) }
     }}
-      onDragOver={e => { if (e.dataTransfer.types.includes('application/x-ieum')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' } }}
+      onDragOver={e => { if (e.dataTransfer.types.includes('application/x-dstudio')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' } }}
       onDrop={e => {
-        const type = e.dataTransfer.getData('application/x-ieum')
+        const type = e.dataTransfer.getData('application/x-dstudio')
         if (!Object.hasOwn(SPEC, type)) return
         e.preventDefault()
         const p = flow.screenToFlowPosition({ x: e.clientX, y: e.clientY })

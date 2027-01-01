@@ -231,7 +231,7 @@ function cleanSettings(type: string, s: unknown): Settings {
 }
 
 function check(p: any): { name: string; files: StoredFile[] } & Graph {
-  const bad = new Error('이음 작업 파일이 아니거나 내용이 손상되었습니다.')
+  const bad = new Error('데이터 스튜디오 작업 파일이 아니거나 내용이 손상되었습니다.')
   if (p?.v !== 1 || !Array.isArray(p.nodes) || !Array.isArray(p.edges)) throw bad
   const nodes: GNode[] = p.nodes.filter((n: any) => typeof n?.id === 'string' && Object.hasOwn(SPEC, n.type) && Number.isFinite(n.x) && Number.isFinite(n.y))
     .map((n: any) => ({ id: n.id, type: n.type, x: n.x, y: n.y, title: typeof n.title === 'string' ? n.title : undefined, settings: cleanSettings(n.type, n.settings) }))
@@ -249,7 +249,7 @@ function check(p: any): { name: string; files: StoredFile[] } & Graph {
 export async function saveProject() {
   const { name, nodes, edges } = get()
   const used = nodes.map(n => files.get(n.settings.fileId)).filter(f => !!f)
-  const r = await download(`${safeName(name || '분석')}.ieum`, JSON.stringify({ v: 1, name, nodes, edges, files: used }), 'application/json')
+  const r = await download(`${safeName(name || '분석')}.dstudio`, JSON.stringify({ v: 1, name, nodes, edges, files: used }), 'application/json')
   if (r === 'blocked') toast('이 미리보기에서는 파일로 저장할 수 없습니다. 작업은 이 브라우저에 자동으로 저장됩니다.')
 }
 export async function openProject(file: File) {
@@ -257,7 +257,7 @@ export async function openProject(file: File) {
     const p = check(JSON.parse(await file.text()))
     for (const f of p.files) { files.set(f.id, f); send({ t: 'file', ...f }); void putFile(f) }
     replace(p)
-  } catch (e) { toast(e instanceof SyntaxError ? '이음 작업 파일(.ieum)이 아닙니다.' : (e as Error).message) }
+  } catch (e) { toast(e instanceof SyntaxError ? '데이터 스튜디오 작업 파일(.dstudio)이 아닙니다.' : (e as Error).message) }
 }
 export const safeName = (s: string) => s.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').slice(0, 80)
 

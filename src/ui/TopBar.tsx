@@ -17,12 +17,12 @@ export function TopBar() {
   }, [open])
   return (
     <header className="top">
-      <h1>
+      <h1 aria-label="데이터 스튜디오">
         <svg width="34" height="26" viewBox="0 0 34 26" aria-hidden="true">
           <path d="M8 18C17 18 17 8 26 8" fill="none" stroke="#fff" strokeWidth="2.6" />
           <circle cx="8" cy="18" r="6" fill="#ff6b57" /><circle cx="26" cy="8" r="6" fill="#58a6f5" />
         </svg>
-        이음
+        <span>데이터 스튜디오</span>
       </h1>
       <input className="project" aria-label="작업 이름" value={name} onChange={e => setName(e.target.value)} spellCheck={false} />
       <span className="saved">{busy ? '계산 중' : saved ? '이 브라우저에 저장됨' : ''}</span>
@@ -42,7 +42,7 @@ export function TopBar() {
         <button onClick={newProject} title="빈 캔버스에서 시작"><FilePlus2 size={18} /><span>새로</span></button>
         <button onClick={() => file.current!.click()} title="저장한 작업 열기"><FolderOpen size={18} /><span>열기</span></button>
         <button className="main" onClick={() => void saveProject()} title="파일로 저장 (Ctrl+S)"><Save size={18} /><span>저장</span></button>
-        <input ref={file} type="file" accept=".ieum,.json" hidden onChange={e => { const f = e.target.files?.[0]; if (f) void openProject(f); e.target.value = '' }} />
+        <input ref={file} type="file" accept=".dstudio,.ieum,.json" hidden onChange={e => { const f = e.target.files?.[0]; if (f) void openProject(f); e.target.value = '' }} />
       </nav>
     </header>
   )
