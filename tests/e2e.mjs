@@ -329,6 +329,34 @@ await add('산점도', 480, 420)
 await link('주성분 분석', '산점도')
 await says('산점도', /150행/)
 
+// 새 위젯 열두 개가 모두 계산되고 창이 열린다.
+const N = [], E = []
+const put = (id, type, settings = {}) => N.push({ id, type, x: 300 * (N.length % 5), y: 130 * Math.floor(N.length / 5), settings })
+const tie = (from, to, out = 'data', into = 'data') => E.push({ id: `${from}-${to}-${into}`, from, out, to, in: into })
+put('d', 'dataset', { id: 'penguins' })
+for (const k of ['stats', 'bar', 'line', 'violin', 'heatmap', 'silhouette', 'continuize', 'discretize', 'groupby', 'formula', 'logistic', 'test', 'importance']) { put(k, k); tie('d', k) }
+put('roc', 'roc'); tie('logistic', 'test', 'learner', 'learner'); tie('test', 'roc', 'eval', 'eval'); tie('logistic', 'importance', 'model', 'model')
+await page.locator('input[type=file]').first().setInputFiles({ name: 'twelve.dstudio', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ v: 1, name: '열둘', nodes: N, edges: E })) })
+await says('ROC 곡선', /^AUC 0\.9|^AUC 1/)
+await says('속성 중요도', /^가장 중요: 부리 길이/)
+await says('묶어서 계산', /^3개 집단/)
+for (const [name, sel] of [['열 통계', '.spark rect'], ['막대그래프', '.bar rect'], ['꺾은선그래프', '.plot path'], ['바이올린 그림', '.plot path'], ['히트맵', '.plot canvas'], ['실루엣 그림', '.plot path'], ['ROC 곡선', '.plot circle'], ['속성 중요도', '.weighs i'], ['범주를 숫자로', '.fills select'], ['구간 나누기', '.cuts ol li'], ['묶어서 계산', '.grid .tr']]) {
+  await node(name).dispatchEvent('dblclick')
+  await page.locator(`.win ${sel}`).first().waitFor({ state: 'attached' })
+  await close()
+}
+// 단추로 식을 만들면 새 열이 생기고, 잘못 쓰면 까닭을 알려 준다.
+await node('계산 열 만들기').dispatchEvent('dblclick')
+const expr = page.getByLabel('식', { exact: true })
+await page.locator('.win .chips button', { hasText: '몸무게(g)' }).click()
+await page.locator('.win .chips button', { hasText: '÷' }).click()
+await page.locator('.win .warn').waitFor()
+await expr.press('End')
+await expr.pressSequentially('1000')
+await says('계산 열 만들기', /^새 열 1개/)
+assert.equal(await expr.inputValue(), '[몸무게(g)] / 1000')
+await close()
+
 // 어두운 화면을 쓰는 휴대전화에서도 캔버스는 희고, 위젯 단추는 위젯 상자가 열리는 왼쪽에 있다.
 await page.emulateMedia({ colorScheme: 'dark' })
 await page.setViewportSize({ width: 719, height: 330 })

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp } from 'lucide-react'
-import { cell, type Column, type Table } from '../core/table'
+import { cell, fmt, type Column, type Table } from '../core/table'
 import { extent } from '../core/stats'
 import { paint, useSize } from './parts'
 
@@ -12,6 +12,8 @@ export interface Drawn { title: string; width: number; cls: string; cell: (i: nu
 
 /** 글자 수로 어림한 폭(px) */
 export const wide = (s: string) => [...s].reduce((w, ch) => w + (ch.charCodeAt(0) > 255 ? 13 : 7.8), 0)
+/** 계산해서 나온 긴 소수는 줄여 보여 준다. */
+const show = (c: Column, i: number) => { const v = cell(c, i); return c.kind === 'num' && v.length > 9 ? fmt(c.num[i], 6) : v }
 const clamp = (v: number, a: number, b: number) => Math.round(Math.max(a, Math.min(b, v)))
 
 /** 보이는 행만 그리는 표. 수만 행도 가볍게 넘길 수 있다. */
@@ -35,7 +37,7 @@ export function Grid({ t, selected, onSelect, drawn }: { t: Table; selected?: Se
     const d = drawn?.get(c.name)
     if (d) return d.width
     let body = 0
-    for (let i = 0; i < Math.min(t.n, 200); i++) body = Math.max(body, wide(cell(c, i)))
+    for (let i = 0; i < Math.min(t.n, 200); i++) body = Math.max(body, wide(show(c, i)))
     return clamp(Math.max(wide(c.name) + 34 + (c.role === 'feature' ? 0 : 34), body + (c.kind === 'cat' ? 38 : 24)), 64, 200)
   }), [t, drawn])
   const cols = `56px ${sizes.map(w => `minmax(${w}px, ${w}fr)`).join(' ')}`
@@ -73,11 +75,11 @@ export function Grid({ t, selected, onSelect, drawn }: { t: Table; selected?: Se
             {t.cols.map(c => {
               const d = drawn?.get(c.name)
               if (d) return <span key={c.name} className={d.cls}>{d.cell(i)}</span>
-              const v = cell(c, i)
+              const v = show(c, i)
               const r = ranges.get(c.name)
               if (v === '') return <span key={c.name} className="na">비어 있음</span>
               if (c.kind === 'cat') return <span key={c.name}><i style={{ background: c.role === 'feature' ? '#c3c8d2' : paint(c.num[i]) }} />{v}</span>
-              if (r) return <span key={c.name} className="num" style={{ '--w': `${r[1] > r[0] ? ((c.num[i] - r[0]) / (r[1] - r[0])) * 100 : 0}%` } as React.CSSProperties}>{v}</span>
+              if (r) return <span key={c.name} className="num" title={cell(c, i)} style={{ '--w': `${r[1] > r[0] ? ((c.num[i] - r[0]) / (r[1] - r[0])) * 100 : 0}%` } as React.CSSProperties}>{v}</span>
               return <span key={c.name} title={v}>{v}</span>
             })}
           </div>

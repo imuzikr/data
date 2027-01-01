@@ -111,7 +111,9 @@ function lloyd(X: Float64Array, n: number, p: number, k: number, C: Float64Array
 }
 
 /** 여러 결과의 평균 실루엣을 한 번의 거리 계산으로 함께 구한다. */
-export function silhouettes(X: Float64Array, p: number, rows: number[], fits: { k: number; label: ArrayLike<number> }[]): number[] {
+export const silhouettes = (X: Float64Array, p: number, rows: number[], fits: { k: number; label: ArrayLike<number> }[]): number[] => silhouetteRows(X, p, rows, fits).map(v => v.reduce((a, b) => a + b, 0) / rows.length)
+/** 행마다의 실루엣. 혼자뿐인 묶음은 0이다. */
+export function silhouetteRows(X: Float64Array, p: number, rows: number[], fits: { k: number; label: ArrayLike<number> }[]): Float64Array[] {
   const n = rows.length
   const sums = fits.map(f => new Float64Array(n * f.k))
   const sizes = fits.map(f => { const s = new Int32Array(f.k); for (const r of rows) s[f.label[r]]++; return s })
@@ -120,15 +122,15 @@ export function silhouettes(X: Float64Array, p: number, rows: number[], fits: { 
     fits.forEach((f, q) => { sums[q][a * f.k + f.label[rows[b]]] += d; sums[q][b * f.k + f.label[rows[a]]] += d })
   }
   return fits.map((f, q) => {
-    let total = 0
+    const out = new Float64Array(n)
     for (let a = 0; a < n; a++) {
       const own = f.label[rows[a]]
       if (sizes[q][own] < 2) continue
       const inner = sums[q][a * f.k + own] / (sizes[q][own] - 1)
       let outer = Infinity
       for (let c = 0; c < f.k; c++) if (c !== own && sizes[q][c]) outer = Math.min(outer, sums[q][a * f.k + c] / sizes[q][c])
-      if (outer < Infinity && Math.max(inner, outer) > 0) total += (outer - inner) / Math.max(inner, outer)
+      if (outer < Infinity && Math.max(inner, outer) > 0) out[a] = (outer - inner) / Math.max(inner, outer)
     }
-    return total / n
+    return out
   })
 }

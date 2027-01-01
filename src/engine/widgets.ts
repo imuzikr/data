@@ -37,18 +37,28 @@ export const WIDGETS: WidgetSpec[] = [
   { type: 'file', name: '파일', en: 'File', cat: 'data', hint: '내 컴퓨터의 CSV, 엑셀 파일을 엽니다.', inputs: [], outputs: [data()], defaults: { over: {} }, size: [520, 460] },
   { type: 'dataset', name: '예제 데이터', en: 'Datasets', cat: 'data', hint: '바로 써 볼 수 있는 데이터를 고릅니다.', inputs: [], outputs: [data()], defaults: { id: 'iris' }, size: [460, 520] },
   { type: 'table', name: '데이터 표', en: 'Data Table', cat: 'data', hint: '데이터를 표로 보고 행을 고릅니다.', inputs: [data()], outputs: [picked, data('data', '전체 데이터')], defaults: { sel: [] }, size: [640, 420] },
+  { type: 'stats', name: '열 통계', en: 'Column Statistics', cat: 'data', hint: '열마다 평균, 중앙값, 퍼진 정도, 빈칸 수를 한 표로 봅니다.', inputs: [data()], outputs: [data('table', '통계 표')], defaults: { sort: '', desc: true }, size: [880, 500] },
   { type: 'save', name: '데이터 저장', en: 'Save Data', cat: 'data', hint: '결과를 CSV 파일로 내보냅니다.', inputs: [data()], outputs: [], defaults: { name: '' }, size: [380, 260] },
 
   { type: 'columns', name: '열 선택', en: 'Select Columns', cat: 'transform', hint: '쓸 열을 고르고 맞힐 목표를 정합니다.', inputs: [data()], outputs: [data()], defaults: { roles: {} }, size: [500, 440] },
   { type: 'rows', name: '행 선택', en: 'Select Rows', cat: 'transform', hint: '조건에 맞는 행만 남깁니다.', inputs: [data()], outputs: [data('match', '맞는 데이터'), data('rest', '나머지 데이터')], defaults: { conds: [], any: false, purge: false }, size: [560, 380] },
   { type: 'sampler', name: '데이터 샘플러', en: 'Data Sampler', cat: 'transform', hint: '행을 무작위로 뽑아 둘로 나눕니다. 학습용과 시험용을 나눌 때 씁니다.', inputs: [data()], outputs: [data('sample', '뽑은 데이터'), data('rest', '나머지 데이터')], defaults: { mode: 'pct', pct: 70, size: 50, replace: false, folds: 10, unused: 1, fixed: false, seed: 42, stratify: true }, size: [470, 560] },
   { type: 'merge', name: '데이터 합치기', en: 'Merge Data', cat: 'transform', hint: '데이터를 옆으로 붙여 열을 늘리거나, 아래로 이어 붙여 행을 늘립니다.', inputs: [data(), data('extra', '추가 데이터', { many: true })], outputs: [data()], defaults: { way: 'side', mode: 'left', on: [], columns: 'all', source: true }, size: [600, 600] },
+  { type: 'groupby', name: '묶어서 계산', en: 'Group by', cat: 'transform', hint: '반별 평균처럼 집단마다 평균, 합계, 행 수를 구합니다.', inputs: [data()], outputs: [data()], defaults: { keys: [], values: null, stats: ['mean', 'count'] }, size: [560, 560] },
+  { type: 'formula', name: '계산 열 만들기', en: 'Formula', cat: 'transform', hint: '열끼리 계산하는 식을 써서 새 열을 만듭니다.', inputs: [data()], outputs: [data()], defaults: { list: [{ name: '', expr: '' }] }, size: [580, 560] },
   { type: 'impute', name: '결측치 처리', en: 'Impute', cat: 'transform', hint: '비어 있는 값을 채우거나 그 행을 뺍니다.', inputs: [data()], outputs: [data()], defaults: { all: 'mean', by: {}, value: {} }, size: [520, 480] },
+  { type: 'continuize', name: '범주를 숫자로', en: 'Continuize', cat: 'transform', hint: '범주를 0과 1로 풀거나 번호로 바꾸고, 숫자의 크기를 맞춥니다.', inputs: [data()], outputs: [data()], defaults: { cat: 'onehot', num: 'keep', by: {} }, size: [540, 540] },
+  { type: 'discretize', name: '구간 나누기', en: 'Discretize', cat: 'transform', hint: '숫자를 몇 개의 구간으로 나눠 범주로 바꿉니다.', inputs: [data()], outputs: [data()], defaults: { way: 'freq', k: 3, by: {} }, size: [540, 560] },
   { type: 'pca', name: '주성분 분석', en: 'PCA', cat: 'transform', hint: '여러 숫자 열을 가장 잘 요약하는 몇 개의 축으로 줄입니다.', inputs: [data()], outputs: [data('data', '줄인 데이터'), data('all', '원래 데이터에 붙이기'), data('table', '주성분 무게 표')], defaults: { k: 2, scale: true }, size: [500, 580] },
 
   { type: 'scatter', name: '산점도', en: 'Scatter Plot', cat: 'visual', hint: '두 변수의 관계를 점으로 봅니다.', inputs: [data()], outputs: [picked, data('data', '전체 데이터')], defaults: { sel: [] }, size: [660, 480] },
+  { type: 'bar', name: '막대그래프', en: 'Bar Plot', cat: 'visual', hint: '집단마다 평균이나 합계를 막대로 비교합니다.', inputs: [data()], outputs: [], defaults: { stat: 'mean', sort: false, spread: false }, size: [640, 460] },
+  { type: 'line', name: '꺾은선그래프', en: 'Line Plot', cat: 'visual', hint: '시간이나 순서에 따라 어떻게 변하는지 봅니다.', inputs: [data()], outputs: [], defaults: { ys: [], dots: true, range: false }, size: [680, 560] },
   { type: 'dist', name: '분포', en: 'Distributions', cat: 'visual', hint: '값이 어디에 몰려 있는지 막대로 봅니다.', inputs: [data()], outputs: [], defaults: { bins: 12, curve: false, cum: false }, size: [600, 430] },
   { type: 'box', name: '상자 그림', en: 'Box Plot', cat: 'visual', hint: '집단별 중앙값과 퍼진 정도를 비교합니다.', inputs: [data()], outputs: [], defaults: {}, size: [600, 400] },
+  { type: 'violin', name: '바이올린 그림', en: 'Violin Plot', cat: 'visual', hint: '집단마다 값이 몰린 곳을 두께로 보여 줍니다.', inputs: [data()], outputs: [], defaults: { wide: 1, box: true }, size: [620, 480] },
+  { type: 'heatmap', name: '히트맵', en: 'Heat Map', cat: 'visual', hint: '여러 숫자 열의 크고 작음을 색으로 한눈에 봅니다.', inputs: [data()], outputs: [], defaults: { mode: 'rows' }, size: [640, 560] },
+  { type: 'silhouette', name: '실루엣 그림', en: 'Silhouette Plot', cat: 'visual', hint: '행마다 제 묶음에 잘 어울리는지 막대로 봅니다.', inputs: [data()], outputs: [data('data', '실루엣을 붙인 데이터')], defaults: { col: '', scale: true }, size: [560, 560] },
   { type: 'corr', name: '상관관계', en: 'Correlations', cat: 'visual', hint: '숫자 열끼리 얼마나 함께 변하는지 한눈에 봅니다.', inputs: [data()], outputs: [data('data', '고른 두 변수'), data('table', '상관계수 표')], defaults: { method: 'pearson', pair: [] }, size: [620, 560] },
   { type: 'treeview', name: '트리 보기', en: 'Tree Viewer', cat: 'visual', hint: '결정 트리가 나눈 기준을 그림으로 봅니다.', inputs: [{ id: 'model', label: '트리 모델', type: 'model' }], outputs: [], defaults: {}, size: [720, 480] },
 
@@ -72,6 +82,8 @@ export const WIDGETS: WidgetSpec[] = [
     inputs: [data(), { id: 'model', label: '모델', type: 'model', many: true }], outputs: [data('data', '예측 결과')], defaults: {}, size: [720, 600],
   },
   { type: 'confusion', name: '혼동 행렬', en: 'Confusion Matrix', cat: 'eval', hint: '무엇을 무엇으로 헷갈렸는지 봅니다.', inputs: [{ id: 'eval', label: '평가 결과', type: 'eval' }], outputs: [picked], defaults: { run: 0, cells: [] }, size: [540, 530] },
+  { type: 'roc', name: 'ROC 곡선', en: 'ROC Analysis', cat: 'eval', hint: '기준 확률을 바꿀 때 찾아낸 비율과 거짓 경보율이 어떻게 변하는지 봅니다. AUC의 뜻을 그림으로 봅니다.', inputs: [{ id: 'eval', label: '평가 결과', type: 'eval' }], outputs: [], defaults: { cls: '', at: 0.5 }, size: [600, 620] },
+  { type: 'importance', name: '속성 중요도', en: 'Feature Importance', cat: 'eval', hint: '속성 하나를 뒤섞었을 때 점수가 얼마나 떨어지는지로 중요한 속성을 찾습니다.', inputs: [data(), { id: 'model', label: '모델', type: 'model', many: true }], outputs: [data('table', '중요도 표')], defaults: { run: 0, repeats: 5 }, size: [520, 500] },
 
 ]
 

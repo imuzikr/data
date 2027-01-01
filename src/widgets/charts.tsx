@@ -4,10 +4,10 @@ import { cell, features, fmt, target, type Column, type Table } from '../core/ta
 import { extent, linreg, mean, present, quantile, rng, sd, ticks } from '../core/stats'
 import { Check, Legend, Pick, byName, cats, names, nums, paint, ramp, telling, useSet, useSize, type ViewProps } from './parts'
 
-const pad = { l: 56, r: 16, t: 12, b: 44 }
-const roomy = ([a, b]: [number, number], k = 0.05): [number, number] => (b > a ? [a - (b - a) * k, b + (b - a) * k] : [a - 1, b + 1])
+export const pad = { l: 56, r: 16, t: 12, b: 44 }
+export const roomy = ([a, b]: [number, number], k = 0.05): [number, number] => (b > a ? [a - (b - a) * k, b + (b - a) * k] : [a - 1, b + 1])
 
-function Axes({ w, h, x, y, xs, ys, xt, yt }: { w: number; h: number; x: string; y: string; xs: (v: number) => number; ys: (v: number) => number; xt: number[]; yt: number[] }) {
+export function Axes({ w, h, x, y, xs, ys, xt, yt }: { w: number; h: number; x: string; y: string; xs: (v: number) => number; ys: (v: number) => number; xt: number[]; yt: number[] }) {
   return (
     <g className="axes">
       {xt.map(v => <g key={v}><line x1={xs(v)} x2={xs(v)} y1={pad.t} y2={h - pad.b} /><text x={xs(v)} y={h - pad.b + 17} textAnchor="middle">{fmt(v)}</text></g>)}

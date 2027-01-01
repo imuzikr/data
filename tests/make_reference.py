@@ -2,13 +2,15 @@
 import json, pathlib
 import numpy as np
 import pandas as pd
+from scipy.stats import gaussian_kde
 from sklearn.cluster import KMeans
 from sklearn.decomposition import PCA
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 from sklearn.compose import TransformedTargetRegressor, make_column_transformer
 from sklearn.linear_model import Lasso, LinearRegression, LogisticRegression, Ridge
 from sklearn.metrics import (accuracy_score, f1_score, matthews_corrcoef, precision_score,
-                             recall_score, roc_auc_score, silhouette_score)
+                             recall_score, roc_auc_score, roc_curve, silhouette_samples, silhouette_score)
+from sklearn.inspection import permutation_importance
 from sklearn.naive_bayes import CategoricalNB, GaussianNB
 from sklearn.neighbors import KNeighborsClassifier, KNeighborsRegressor
 from sklearn.neural_network import MLPClassifier, MLPRegressor
@@ -77,4 +79,25 @@ E_ = lambda f: f.apply(lambda v: v.astype("category").cat.codes)
 out["nominal"] = CategoricalNB().fit(E_(c[["a", "b"]]), c.y).predict_proba(E_(c[["a", "b"]])).tolist()
 d = load("penguins").select_dtypes("number")
 out["corr"] = {m: d.corr(m).values.tolist() for m in ("pearson", "spearman")}
+# 막대그래프, 열 통계, 묶어서 계산, 구간 나누기, 범주를 숫자로, 바이올린, 실루엣, ROC, 속성 중요도
+d = load("penguins"); n = d.select_dtypes("number"); v = d["몸무게(g)"]
+g = n.groupby([d["종"], d["섬"]])
+w = (v - v.min()) / (v.max() - v.min())
+one = pd.get_dummies(d["섬"]).astype(float)
+i = load("iris"); X = i.drop(columns="품종"); Z = StandardScaler().fit_transform(X)
+half = LogisticRegression().fit(Z[:, :2], i["품종"]).predict_proba(Z[:, :2])
+s = load("study"); sx = s.drop(columns=["시험 점수", "학원"]); lin = LinearRegression().fit(sx, s["시험 점수"])
+pi = permutation_importance(lin, sx, s["시험 점수"], n_repeats=200, random_state=0)
+nul = lambda a: [None if x != x else float(x) for x in np.ravel(a)]
+out["tables"] = dict(
+    stats={c: [n[c].mean(), n[c].median(), n[c].std(ddof=0), n[c].min(), n[c].max(), int(n[c].nunique()), int(n[c].isna().sum())] for c in n},
+    groups=[list(k) for k in g.groups], count=g.size().tolist(),
+    agg={f"{c}/{f}": nul(g[c].agg(f)) for c in n for f in ("mean", "median", "sum", "max", "min")},
+    width=pd.cut(v, 4, labels=False, right=False).value_counts().sort_index().tolist(),
+    freq=pd.qcut(i["꽃잎 길이"], 3, labels=False).value_counts().sort_index().tolist(),
+    std=nul((v - v.mean()) / v.std(ddof=0)), unit=nul(w), onehot={k: one[k].tolist() for k in one},
+    kde=gaussian_kde(v.dropna())(np.linspace(2000, 7000, 101)).tolist(),
+    silhouette=silhouette_samples(Z, i["품종"]).tolist(),
+    half=half.tolist(), roc=[[a.tolist() for a in roc_curve(i["품종"] == c, half[:, k], drop_intermediate=False)[:2]] for k, c in enumerate(sorted(set(i["품종"])))],
+    importance=dict(zip(sx.columns, pi.importances_mean.tolist())), base=lin.score(sx, s["시험 점수"]))
 (here / "reference.json").write_text(json.dumps(out))

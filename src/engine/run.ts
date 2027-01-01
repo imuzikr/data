@@ -1,9 +1,15 @@
 import { buildTable, catCol, features, numCol, parseDelimited, rowsById, takeRows, target, type Column, type Table } from '../core/table'
 import { correlations, dropUnused, focusPair, impute, merge, plainTable, sample, stack, textCol } from '../core/ops'
+import { compute } from '../core/formula'
+import { columnStats, groupBy, type Stat, type ColumnStat } from '../core/summary'
+import { continuize, discretize } from '../core/recode'
 import { uniqueName } from '../core/names'
+import { shuffled } from '../core/stats'
 import { DATASETS } from '../datasets'
 import { evaluate, classScores, regScores, type EvalResult } from '../ml/evaluate'
-import { kmeans } from '../ml/kmeans'
+import { actualOf, importance, rocCurve } from '../ml/inspect'
+import { kmeans, silhouetteRows } from '../ml/kmeans'
+import { encode, fitEncoder } from '../ml/encode'
 import { pca } from '../ml/pca'
 import { predict, train, type Learner, type Model } from '../ml/models'
 import type { Condition, Payload, RunResult, Settings } from './types'
@@ -40,6 +46,10 @@ export function run(type: string, title: string, s: Settings, inp: Inputs, files
       }
     }
     case 'dist':
+    case 'bar':
+    case 'line':
+    case 'violin':
+    case 'heatmap':
     case 'box':
     case 'save': return { outputs: {}, view: { table: table() }, summary: shape(table()) }
     case 'columns': {
@@ -112,6 +122,90 @@ export function run(type: string, title: string, s: Settings, inp: Inputs, files
       const cats = r.sizes.map((_, i) => `묶음 ${i + 1}`)
       const centers = plainTable('묶음의 중심', [catCol('묶음', cats.map((_, i) => i), cats, 'meta'), ...r.names.map((n, j) => numCol(n === '묶음' ? '묶음 (2)' : n, r.centers.map(c => c[j])))])
       return { outputs: { data: { ...t, cols: [...t.cols, catCol(name, r.label, cats, 'meta')] }, centers }, view: { ...r, label: undefined }, summary: `${r.k}개로 묶음 · 실루엣 ${r.scores.find(x => x.k === r.k)!.silhouette.toFixed(2)}` }
+    }
+    case 'stats': {
+      const t = table()
+      const y = target(t)
+      const color = y?.kind === 'cat' && y.cats.length <= 10 ? y : undefined
+      const list = columnStats(t, color)
+      const num = (name: string, f: (c: ColumnStat) => number) => numCol(name, list.map(f), 'feature')
+      const out = plainTable('열 통계', [textCol('열', list.map(c => c.name)), textCol('종류', list.map(c => ({ num: '숫자', cat: '범주', text: '글자' })[c.kind])), num('평균', c => c.mean), num('중앙값', c => c.median), num('표준편차', c => c.sd), num('최솟값', c => c.min), num('최댓값', c => c.max), textCol('가장 흔한 값', list.map(c => c.mode)), num('서로 다른 값', c => c.distinct), num('빈칸', c => c.missing)])
+      const empty = list.reduce((a, c) => a + c.missing, 0)
+      return { outputs: { table: out }, view: { list, n: t.n, color: color && { name: color.name, cats: color.cats } }, summary: `${shape(t)}${empty ? ` · 빈칸 ${empty.toLocaleString()}개` : ''}` }
+    }
+    case 'continuize': {
+      const r = continuize(table(), s as any)
+      return { outputs: { data: r.table }, view: { made: r.made }, summary: shape(r.table) }
+    }
+    case 'discretize': {
+      const r = discretize(table(), s as any)
+      return { outputs: { data: r.table }, view: { info: r.info }, summary: `${r.info.filter(c => c.names.length).length}개 열을 구간으로` }
+    }
+    case 'groupby': {
+      const t = table()
+      const has = (n: string) => t.cols.find(c => c.name === n)
+      const auto = t.cols.find(c => c.kind === 'cat' && c.role === 'target') ?? t.cols.find(c => c.kind === 'cat')
+      const keys = (s.keys as string[]).flatMap(n => has(n) ?? [])
+      if (!keys.length && auto) keys.push(auto)
+      const numeric = t.cols.filter(c => c.kind === 'num')
+      const values = (s.values as string[] | null)?.flatMap(n => numeric.find(c => c.name === n && !keys.includes(c)) ?? []) ?? numeric.filter(c => !keys.includes(c))
+      const view = { cols: t.cols.map(({ name, kind }) => ({ name, kind })), keys: keys.map(c => c.name), values: values.map(c => c.name) }
+      if (!keys.length) return { outputs: {}, view, summary: '묶을 기준을 골라 주세요' }
+      const out = groupBy(t, keys, values, s.stats as Stat[])
+      return { outputs: { data: out }, view: { ...view, table: out }, summary: `${out.n.toLocaleString()}개 집단 · ${out.cols.length}열` }
+    }
+    case 'formula': {
+      let t = table()
+      const first = t.cols.length
+      const list = (s.list as { name: string; expr: string }[]).map(f => {
+        if (!f.expr.trim()) return { problem: '', empty: 0, sample: '' }
+        try {
+          const name = uniqueName(f.name.trim() || '새 열', new Set(t.cols.map(c => c.name)))
+          const { col, empty } = compute(f.expr, name, t)
+          t = { ...t, cols: [...t.cols, col] }
+          return { problem: '', empty, sample: name }
+        } catch (e) { return { problem: (e as Error).message, empty: 0, sample: '' } }
+      })
+      const made = t.cols.length - first
+      const wrong = list.some(x => x.problem)
+      // 새로 만든 열이 표의 앞에 보이게 한다.
+      return { outputs: { data: t }, view: { list, cols: table().cols.map(({ name, kind }) => ({ name, kind })), table: { ...t, cols: [...t.cols.slice(first), ...t.cols.slice(0, first)] }, made }, summary: wrong ? '식을 확인해 주세요' : made ? `새 열 ${made}개` : '식을 써 주세요' }
+    }
+    case 'silhouette': {
+      const t = table()
+      const groups = t.cols.filter(c => c.kind === 'cat')
+      const g = groups.find(c => c.name === s.col) ?? groups.findLast(c => c.name.startsWith('묶음')) ?? target(t) ?? groups[0]
+      if (!g || g.kind !== 'cat') throw new Error('묶음이나 범주 열이 필요합니다. 앞에 [k-평균 군집화]를 이어 보세요.')
+      const src = { ...t, cols: t.cols.filter(c => c !== g) }
+      const e = fitEncoder(src, s.scale)
+      let rows = Array.from({ length: t.n }, (_, i) => i).filter(i => !Number.isNaN(g.num[i]))
+      const all = rows.length
+      if (all > 2000) rows = shuffled(all, 5).slice(0, 2000).map(i => rows[i]).sort((a, b) => a - b)
+      if (new Set(rows.map(i => g.num[i])).size < 2) throw new Error(`"${g.name}"에 묶음이 두 개 이상 있어야 합니다.`)
+      const v = silhouetteRows(encode(e, src), e.names.length, rows, [{ k: g.cats.length, label: g.num }])[0]
+      const col = new Float64Array(t.n).fill(NaN)
+      rows.forEach((r, i) => { col[r] = v[i] })
+      const mean = v.reduce((a, b) => a + b, 0) / v.length
+      const parts = g.cats.map((name, k) => ({ name, k, v: Array.from(v.filter((_, i) => g.num[rows[i]] === k)).sort((a, b) => b - a) })).filter(p => p.v.length)
+      return { outputs: { data: { ...t, cols: [...t.cols, numCol(uniqueName('실루엣', new Set(t.cols.map(c => c.name))), col, 'meta')] } }, view: { parts, mean, col: g.name, options: groups.map(c => c.name), used: rows.length, all }, summary: `평균 실루엣 ${mean.toFixed(2)}` }
+    }
+    case 'roc': {
+      const e = inp.eval[0] as EvalResult
+      if (e.target.kind !== 'cat') throw new Error('ROC 곡선은 범주를 맞히는 분류 모델에만 쓸 수 있습니다.')
+      const cats = e.target.cats
+      const k = Math.max(0, cats.includes(s.cls) ? cats.indexOf(s.cls) : cats.length === 2 ? 1 : 0)
+      const P = e.actual.reduce((a, v) => a + +(v === k), 0)
+      if (!P || P === e.actual.length) throw new Error(`시험한 행이 모두 "${cats[k]}"이거나 하나도 아니어서 곡선을 그릴 수 없습니다.`)
+      const runs = e.runs.map(r => ({ name: r.name, auc: r.by![k].auc, curve: rocCurve(e.actual, r.proba[k], k) }))
+      const best = runs.reduce((a, b) => (b.auc > a.auc ? b : a))
+      return { outputs: {}, view: { runs, cats, cls: cats[k], target: e.target.name, pos: P, neg: e.actual.length - P }, summary: `${runs.length > 1 ? '최고 ' : ''}AUC ${best.auc.toFixed(3)}` }
+    }
+    case 'importance': {
+      const models = unique(inp.model as Model[])
+      const at = Math.min(s.run, models.length - 1)
+      const r = importance(models[at], table(), s.repeats)
+      const out = plainTable('속성 중요도', [textCol('속성', r.list.map(x => x.name)), numCol('떨어진 점수', r.list.map(x => x.drop)), numCol('표준편차', r.list.map(x => x.sd))])
+      return { outputs: { table: out }, view: { ...r, at, names: models.map(m => m.name), kind: models[at].target.kind, total: table().n }, summary: `가장 중요: ${r.list[0]?.name ?? '없음'}` }
     }
     case 'pca': {
       const t = table()
@@ -220,11 +314,6 @@ function slim(m: Model) {
   return m
 }
 
-/** 모델이 아는 범주 번호로 바꾼 정답. 모르는 범주는 -1, 정답 열이 없으면 null. */
-function actualOf(m: Model, t: Table): Float64Array | null {
-  const y = t.cols.find(c => c.name === m.target.name && c.kind === m.target.kind)
-  return y ? (m.target.kind === 'cat' ? y.num.map(v => (Number.isNaN(v) ? NaN : m.target.cats.indexOf(y.cats[v]))) : y.num) : null
-}
 function scoreAgainst(m: Model, t: Table, p: { value: Float64Array; proba: Float64Array[] }) {
   const actual = actualOf(m, t)
   if (!actual) return null
