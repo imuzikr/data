@@ -120,7 +120,8 @@ export function Canvas() {
   const remove = () => removeItems(nodes.filter(n => n.selected).map(n => n.id), [...picked])
 
   return (
-    <div className="canvas" onKeyDown={e => {
+    // 오른쪽 버튼으로 끌다가 위젯 위에서 놓아도 브라우저 메뉴가 뜨지 않게 한다.
+    <div className="canvas" onContextMenu={e => e.preventDefault()} onKeyDown={e => {
       if ((e.target as HTMLElement).matches('input')) return
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove() }
       if (e.key === 'Enter') { const n = nodes.filter(n => n.selected); if (n.length === 1 && !(e.target as HTMLElement).matches('button')) openWindow(n[0].id) }
@@ -158,7 +159,7 @@ export function Canvas() {
           else if (over?.closest('.react-flow__pane')) useStore.setState({ menu: { sx: at.clientX, sy: at.clientY, ...flow.screenToFlowPosition({ x: at.clientX, y: at.clientY }), [out ? 'from' : 'to']: c.fromNode.id } })
         }}
         connectionLineComponent={Loose} connectionRadius={34} deleteKeyCode={null} zoomOnDoubleClick={false}
-        selectionOnDrag={!hand} panOnDrag={hand ? true : [1]} panOnScroll
+        selectionOnDrag={!hand} panOnDrag={hand ? [0, 1, 2] : [1, 2]} panOnScroll
         selectionMode={SelectionMode.Partial} minZoom={0.25} maxZoom={2} proOptions={{ hideAttribution: false }}
       >
         <Background variant={BackgroundVariant.Dots} gap={22} size={1.6} color="#d9dce3" />
@@ -166,7 +167,7 @@ export function Canvas() {
       {!gn.length && <div className="blank"><h2>빈 캔버스예요</h2><p>왼쪽에서 <b>예제 데이터</b>나 <b>파일</b>을 끌어다 놓으며 시작하세요.<br />빈 곳을 오른쪽 클릭하면 위젯을 바로 찾을 수 있어요.</p></div>}
       <div className="zoom">
         <button onClick={() => setHand(false)} aria-pressed={!hand} aria-label="선택 도구" title="선택 도구: 빈 곳을 끌어 여러 위젯 고르기"><MousePointer2 size={18} /></button>
-        <button onClick={() => setHand(true)} aria-pressed={hand} aria-label="이동 도구" title="이동 도구: 끌어서 화면 옮기기 (선택 도구에서는 Space를 누른 채 끌기)"><Hand size={18} /></button>
+        <button onClick={() => setHand(true)} aria-pressed={hand} aria-label="이동 도구" title="이동 도구: 끌어서 화면 옮기기 (선택 도구에서는 오른쪽 버튼을 누른 채 끌기)"><Hand size={18} /></button>
         <i />
         <button onClick={() => void flow.zoomIn({ duration: 150 })} aria-label="확대"><Plus size={18} /></button>
         <button onClick={() => void flow.zoomOut({ duration: 150 })} aria-label="축소"><Minus size={18} /></button>

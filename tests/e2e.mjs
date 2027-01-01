@@ -55,6 +55,18 @@ await drag(top, { x: top.x + 60, y: top.y })
 assert.ok((await at('결정 트리')).x > low.x + 40)
 await page.keyboard.press('Control+z')
 
+// 오른쪽 버튼은 끌면 캔버스를 옮기고, 그냥 누르면 위젯 찾기를 연다.
+const spot = { x: 1200, y: 640 }
+await page.mouse.move(spot.x, spot.y)
+await page.mouse.down({ button: 'right' })
+await page.mouse.move(spot.x - 60, spot.y - 40, { steps: 6 })
+await page.mouse.up({ button: 'right' })
+assert.notEqual(await view(), before)
+assert.equal(await page.locator('.menu').count(), 0)
+await page.mouse.click(spot.x, spot.y, { button: 'right' })
+await page.locator('.menu').waitFor()
+await page.keyboard.press('Escape')
+
 // 분류를 접으면 새로 고쳐도 접혀 있고, 찾을 때는 접힌 위젯도 나온다.
 const group = page.locator('.shelf h2 button', { hasText: '모델' })
 const tree = page.locator('.shelf section > div button', { hasText: '결정 트리' })

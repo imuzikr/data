@@ -57,7 +57,7 @@ export function Palette() {
           })}
           {!found.length && <p className="none">"{q}"에 맞는 위젯이 없어요.</p>}
         </div>
-        <p className="tip">{tip ? <><b>{tip.name}</b> <small>{tip.en}</small><br />{tip.hint}</> : <>위젯을 캔버스로 끌어다 놓고,<br />오른쪽 끝을 잡아 다음 위젯에 이으세요.<br />빈 곳을 끌면 여러 개를 고를 수 있어요.</>}</p>
+        <p className="tip">{tip ? <><b>{tip.name}</b> <small>{tip.en}</small><br />{tip.hint}</> : <>위젯을 캔버스에 놓고 선으로 이으세요.<br />빈 곳 끌기: 여러 개 선택<br />오른쪽 버튼 끌기: 화면 이동</>}</p>
       </aside>
     </>
   )
