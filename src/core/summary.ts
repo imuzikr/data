@@ -20,7 +20,7 @@ export function groupsOf(c: Column, n: number): { names: string[]; code: Int32Ar
 }
 
 export interface Cell { n: number; value: number; sd: number }
-const NONE: Cell = { n: 0, value: NaN, sd: NaN }
+export const NONE: Cell = { n: 0, value: NaN, sd: NaN }
 function summarize(v: number[], rows: number, stat: Stat): Cell {
   if (stat === 'count') return { n: rows, value: rows, sd: NaN }
   if (!v.length) return NONE
@@ -29,7 +29,7 @@ function summarize(v: number[], rows: number, stat: Stat): Cell {
   return { n: v.length, value, sd: sd(v, m) }
 }
 
-/** 무리(가로)와 나눠 보기(색)마다 값 하나씩. cells[무리][나눔] */
+/** 무리(가로)와 나눔(색)마다 값 하나씩. cells[무리][나눔] */
 export function summary(t: Table, x: Column, y: Column | undefined, stat: Stat, by?: Column) {
   const gx = groupsOf(x, t.n), gb = by && groupsOf(by, t.n)
   const K = gb?.names.length ?? 1

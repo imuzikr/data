@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react'
-import { fmt } from '../core/table'
+import { fmt, type Column } from '../core/table'
+import { extent } from '../core/stats'
+import { badName, newSlider, readSliders, renameIn, roundUp } from '../core/sliders'
+import { Sliders, usePumped } from './Sliders'
 import { STATS, type ColumnStat, type Stat } from '../core/summary'
 import type { CutWay } from '../core/recode'
 import { Grid } from './Grid'
@@ -148,7 +151,12 @@ export function FormulaView({ id, s, view }: ViewProps) {
     requestAnimationFrame(() => el.setSelectionRange(a + text.length, a + text.length))
   }
   const num = cols.filter(c => c.kind === 'num').map(c => c.name)
-  const samples = num.length ? [...(num.length > 1 ? [[`비율`, `[${num[0]}] / [${num[1]}]`]] : []), ['등급', `만약([${num[0]}] >= 10, "높음", "낮음")`], ['반올림한 값', `반올림([${num[0]}])`]] : []
+  const [sliders, push] = usePumped(id, readSliders(s.sliders))
+  const taken = [...cols.map(c => c.name), ...list.map(f => f.name.trim()).filter(Boolean)]
+  /** 식에 쓴 모르는 이름이나 예시에 쓸 슬라이더를 만든다. */
+  const make = (name: string) => set({ sliders: [...sliders, newSlider(name)] })
+  const line = () => { const c: Column = view.table.cols.find((c: Column) => c.name === num[0]), [lo, hi] = extent(c.num), k = roundUp((hi - lo || 1) / 20), at = (v: number) => +v.toPrecision(10); return { name: '기준', value: at(Math.round((lo + hi) / 2 / k) * k), min: at(Math.floor(lo / k) * k), max: at(Math.ceil(hi / k) * k) } }
+  const samples = num.length ? [...(num.length > 1 ? [[`비율`, `[${num[0]}] / [${num[1]}]`]] : []), ['등급', `만약([${num[0]}] >= 기준, "높음", "낮음")`], ['반올림한 값', `반올림([${num[0]}])`]] : []
   return (
     <div className="body">
       <ul className="forms">{list.map((f, i) => {
@@ -156,12 +164,14 @@ export function FormulaView({ id, s, view }: ViewProps) {
         return <li key={`${seed}/${i}`}><Write aria-label="새 열 이름" className="nm" value={f.name} placeholder="새 열" onChange={name => fix(i, { name })} /><span>=</span>
           <Write aria-label="식" ref={el => { inputs.current[i] = el }} value={f.expr} placeholder="식을 쓰거나 아래 단추를 누르세요" aria-invalid={!!r.problem} onFocus={() => { last.current = i }} onChange={expr => fix(i, { expr })} />
           <button aria-label="이 식 지우기" title="지우기" onClick={() => { set({ list: list.length > 1 ? list.filter((_, j) => j !== i) : [{ name: '', expr: '' }] }); last.current = 0; reseed(seed + 1) }}><X size={17} /></button>
-          {r.problem ? <p className="warn">{r.problem}</p> : r.empty > 0 && <p>값이 비어 있거나 계산할 수 없는 {r.empty.toLocaleString()}행은 빈칸이 됩니다.</p>}</li>
+          {r.problem ? <p className="warn">{r.problem}{r.unknown && (badName(r.unknown, [...taken, ...sliders.map(x => x.name)]) ? '' : <button className="make" onClick={() => make(r.unknown)}>{r.unknown} 슬라이더 만들기</button>)}</p> : r.empty > 0 && <p>값이 비어 있거나 계산할 수 없는 {r.empty.toLocaleString()}행은 빈칸이 됩니다.</p>}</li>
       })}</ul>
       <button className="ghost" onClick={() => { last.current = list.length; set({ list: [...list, { name: '', expr: '' }] }) }}><Plus size={17} />식 더하기</button>
-      <div className="field"><span>열 넣기</span><div className="chips">{cols.map(c => <button key={c.name} onMouseDown={e => e.preventDefault()} onClick={() => put(`[${c.name}]`)}>{c.name}</button>)}</div></div>
+      <div className="field"><span>슬라이더</span>{!sliders.length && <small>식 속의 수를 슬라이더로 만들면, 움직이는 대로 뒤에 이은 그래프가 바로 바뀌어요.</small>}
+        <Sliders list={sliders} taken={taken} onChange={(l, was) => (was ? set({ sliders: l, list: list.map(f => ({ ...f, expr: renameIn(f.expr, ...was) })) }) : push(l))} /></div>
+      <div className="field"><span>{sliders.length ? '열과 슬라이더 넣기' : '열 넣기'}</span><div className="chips">{sliders.map(x => <button key={`/${x.name}`} className="var" onMouseDown={e => e.preventDefault()} onClick={() => put(x.name)}>{x.name}</button>)}{cols.map(c => <button key={c.name} onMouseDown={e => e.preventDefault()} onClick={() => put(`[${c.name}]`)}>{c.name}</button>)}</div></div>
       <div className="field"><span>기호와 함수 넣기</span><div className="chips ops">{FUNCS.map(([n, v]) => <button key={n} onMouseDown={e => e.preventDefault()} onClick={() => put(v)}>{n}</button>)}</div></div>
-      {!list.some(f => f.expr.trim()) && samples.length > 0 && <div className="field"><span>이렇게 써 보세요</span><div className="tries">{samples.map(([name, expr]) => <button key={name} onClick={() => { set({ list: [{ name, expr }] }); reseed(seed + 1) }}><b>{name}</b> = {expr}</button>)}</div></div>}
+      {!list.some(f => f.expr.trim()) && samples.length > 0 && <div className="field"><span>이렇게 써 보세요</span><div className="tries">{samples.map(([name, expr]) => <button key={name} onClick={() => { set({ list: [{ name, expr }], ...(expr.includes('기준') && !sliders.some(x => x.name === '기준') ? { sliders: [...sliders, line()] } : {}) }); reseed(seed + 1) }}><b>{name}</b> = {expr}</button>)}</div></div>}
       {view.made > 0 && <Grid t={view.table} />}
     </div>
   )

@@ -2,10 +2,11 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { Hand, Maximize, Minus, Plus, SlidersHorizontal, TrendingUp, SquareDashedMousePointer } from 'lucide-react'
 import { cell, features, fmt, target, type Column, type Table } from '../core/table'
 import { extent, linreg, mean, present, quantile, rng, sd, ticks } from '../core/stats'
-import { growWindow } from '../store'
+import { growWindow, tallFor } from '../store'
 import { AimLine, AimPanel, useAim } from './aim'
-import { DotPlot, MOST } from './dots'
-import { Check, Legend, Seg, Pick, Spots, byName, cats, names, nums, paint, ramp, telling, useLinked, pickRows, useSet, useSize, type ViewProps } from './parts'
+import { DotPanels, MOST } from './dots'
+import { layout, panelsOf, type Panel } from '../core/split'
+import { Check, Legend, PanelName, Seg, SplitPick, Pick, Spots, useHeld, byName, cats, names, nums, paint, ramp, telling, useLinked, pickRows, useSet, useSize, type ViewProps } from './parts'
 
 export const pad = { l: 56, r: 16, t: 12, b: 44 }
 export const roomy = ([a, b]: [number, number], k = 0.05): [number, number] => (b > a ? [a - (b - a) * k, b + (b - a) * k] : [a - 1, b + 1])
@@ -15,6 +16,19 @@ export function Axes({ w, h, x, y, xs, ys, xt, yt }: { w: number; h: number; x: 
     <g className="axes">
       {xt.map(v => <g key={v}><line x1={xs(v)} x2={xs(v)} y1={pad.t} y2={h - pad.b} /><text x={xs(v)} y={h - pad.b + 17} textAnchor="middle">{fmt(v)}</text></g>)}
       {yt.map(v => <g key={v}><line x1={pad.l} x2={w - pad.r} y1={ys(v)} y2={ys(v)} /><text x={pad.l - 8} y={ys(v) + 4} textAnchor="end">{fmt(v)}</text></g>)}
+      <text className="name" x={(pad.l + w - pad.r) / 2} y={h - 8} textAnchor="middle">{x}</text>
+      <text className="name" transform={`translate(18 ${(pad.t + h - pad.b) / 2}) rotate(-90)`} textAnchor="middle">{y}</text>
+    </g>
+  )
+}
+
+/** 나란히 놓은 그래프들의 눈금 */
+function SplitAxes({ panels, w, h, x, y, frame, xt, yt }: { panels: Panel[]; w: number; h: number; x: string; y: string; frame: (p: Panel) => { xs: (v: number) => number; ys: (v: number) => number }; xt: number[]; yt: number[] }) {
+  return (
+    <g className="axes">
+      {panels.map(p => { const { xs, ys } = frame(p); return <g key={p.k}><rect className="panel-box" x={p.l} y={p.t} width={Math.max(0, p.r - p.l)} height={Math.max(0, p.b - p.t)} />
+        {xt.map(v => <g key={v}><line x1={xs(v)} x2={xs(v)} y1={p.t} y2={p.b} />{p.low && <text x={xs(v)} y={p.b + 16} textAnchor="middle">{fmt(v)}</text>}</g>)}
+        {yt.map(v => <g key={v}><line x1={p.l} x2={p.r} y1={ys(v)} y2={ys(v)} />{p.left && <text x={p.l - 8} y={ys(v) + 4} textAnchor="end">{fmt(v)}</text>}</g>)}</g> })}
       <text className="name" x={(pad.l + w - pad.r) / 2} y={h - 8} textAnchor="middle">{x}</text>
       <text className="name" transform={`translate(18 ${(pad.t + h - pad.b) / 2}) rotate(-90)`} textAnchor="middle">{y}</text>
     </g>
@@ -54,9 +68,9 @@ function squeeze(now: Span, full: Span, k: number, at: number, by = 0): Span {
 
 const RGB = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
 /** 자리마다 가까운 점들이 어느 범주에 몰려 있는지 계산해 작은 그림으로 만든다. 뚜렷할수록 진하다. */
-function regions(x: Column, y: Column, color: Column, full: [Span, Span], view: [Span, Span]) {
+function regions(x: Column, y: Column, color: Column, full: [Span, Span], view: [Span, Span], only: (i: number) => boolean) {
   const W = 72, H = 48, K = color.cats.length
-  const all = Array.from({ length: x.num.length }, (_, i) => i).filter(i => !Number.isNaN(x.num[i] + y.num[i] + color.num[i]))
+  const all = Array.from({ length: x.num.length }, (_, i) => i).filter(i => !Number.isNaN(x.num[i] + y.num[i] + color.num[i]) && only(i))
   const step = Math.max(1, all.length / 1500), rows = Array.from({ length: Math.min(all.length, 1500) }, (_, i) => all[Math.floor(i * step)])
   const ux = (v: number) => (v - full[0][0]) / (full[0][1] - full[0][0]), uy = (v: number) => (v - full[1][0]) / (full[1][1] - full[1][0])
   const px = rows.map(i => ux(x.num[i])), py = rows.map(i => uy(y.num[i])), pc = rows.map(i => color.num[i])
@@ -109,33 +123,42 @@ export function ScatterView({ id, s, view }: ViewProps) {
   const [zoomed, setZoomed] = useState<{ axes: string; x: Span; y: Span } | null>(null)
   const zoom = zoomed?.axes === axes ? zoomed : null
   const [hand, setHand] = useState(false)
+  const split = useMemo(() => panelsOf(t, s.split), [t, s.split])
+  const heldX = useHeld(`${cx?.name}`, useMemo(() => (cx ? extent(cx.num) : [0, 1]), [cx])), heldY = useHeld(`${cy?.name}`, useMemo(() => (cy ? extent(cy.num) : [0, 1]), [cy]))
   const d = useMemo(() => {
     if (!cx || !cy || w < 120 || h < 120) return null
-    const ax = extent(cx.num), ay = extent(cy.num), j = jitter / 100
+    const ax = heldX, ay = heldY, j = jitter / 100
     const full: [Span, Span] = [roomy(ax, 0.05 + j), roomy(ay, 0.05 + j)], ex = zoom?.x ?? full[0], ey = zoom?.y ?? full[1]
-    const xs = (v: number) => pad.l + ((v - ex[0]) / (ex[1] - ex[0])) * (w - pad.l - pad.r)
-    const ys = (v: number) => h - pad.b - ((v - ey[0]) / (ey[1] - ey[0])) * (h - pad.t - pad.b)
+    const panels: Panel[] = split ? layout(split.names.length, w, h, pad) : [{ k: 0, l: pad.l, r: w - pad.r, t: pad.t, b: h - pad.b, left: true, low: true }]
+    const frame = (p: Panel) => ({ ex, ey, t: p.t, b: p.b, xs: (v: number) => p.l + ((v - ex[0]) / (ex[1] - ex[0])) * (p.r - p.l), ys: (v: number) => p.b - ((v - ey[0]) / (ey[1] - ey[0])) * (p.b - p.t) })
+    const frames = panels.map(frame), { xs, ys } = frames[0], pw = panels[0].r - panels[0].l, ph = panels[0].b - panels[0].t
+    const counts = new Array<number>(panels.length).fill(0)
     const px = new Float32Array(t.n), py = new Float32Array(t.n)
     const ok: number[] = []
     // 흩는 것은 화면 위치뿐이다. 값, 추세선, 상관계수는 원래 데이터를 그대로 쓴다.
     const rx = Math.abs(xs(ax[1]) - xs(ax[0])) * j, ry = Math.abs(ys(ay[1]) - ys(ay[0])) * j
     for (let i = 0; i < t.n; i++) {
-      px[i] = xs(cx.num[i]); py[i] = ys(cy.num[i])
+      const k = split ? split.code[i] : 0, p = panels[k], q = frames[k]
+      if (!p) { px[i] = py[i] = NaN; continue }
+      px[i] = q.xs(cx.num[i]); py[i] = q.ys(cy.num[i])
+      if (!Number.isNaN(px[i] + py[i])) counts[k]++
       if (j) { const q = rng(t.ids[i] * 7919 + 1), a = q() * 6.2832, m = Math.sqrt(q()); px[i] += rx * m * Math.cos(a); py[i] += ry * m * Math.sin(a) }
       // 확대해서 화면 밖으로 나간 점은 그리지도 고르지도 않는다.
-      if (px[i] >= pad.l - 0.5 && px[i] <= w - pad.r + 0.5 && py[i] >= pad.t - 0.5 && py[i] <= h - pad.b + 0.5) ok.push(i)
+      if (px[i] >= p.l - 0.5 && px[i] <= p.r + 0.5 && py[i] >= p.t - 0.5 && py[i] <= p.b + 0.5) ok.push(i)
     }
-    return { full, ex, ey, xs, ys, px, py, ok, xt: ticks(ex[0], ex[1], w / 90), yt: ticks(ey[0], ey[1], h / 60) }
-  }, [cx, cy, w, h, t, jitter, zoom])
+    return { full, ex, ey, xs, ys, px, py, ok, panels, frame, frames, counts, xt: ticks(ex[0], ex[1], split ? Math.max(2, pw / 55) : w / 90), yt: ticks(ey[0], ey[1], split ? Math.max(2, ph / 45) : h / 60) }
+  }, [cx, cy, heldX, heldY, w, h, t, jitter, zoom, split])
   const gone = useMemo(() => (cx && cy ? Array.from(cx.num).filter((v, i) => Number.isNaN(v + cy.num[i])).length : 0), [cx, cy])
-  const tint = useMemo(() => (s.areas && d && cx && cy && color?.kind === 'cat' ? regions(cx, cy, color, d.full, [d.ex, d.ey]) : null), [s.areas, d, cx, cy, color])
+  const tint = useMemo(() => (s.areas && d && cx && cy && color?.kind === 'cat' ? d.panels.map(p => regions(cx, cy, color, d.full, [d.ex, d.ey], i => !split || split.code[i] === p.k)) : null), [s.areas, d, cx, cy, color, split])
   const now = useRef({ d, w, h, axes })
   now.current = { d, w, h, axes }
   const move = useCallback((k: number, x: number, y: number, dx = 0, dy = 0) => {
-    const { d, w, h, axes } = now.current
+    const { d, axes } = now.current
     if (!d) return
-    const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b
-    const nx = squeeze(d.ex, d.full[0], k, (x - pad.l) / pw, dx / pw), ny = squeeze(d.ey, d.full[1], k, (h - pad.b - y) / ph, -dy / ph)
+    // 나란히 볼 때는 손이 닿은 그래프를 기준으로, 모든 그래프를 똑같이 확대한다.
+    const far = (p: Panel) => Math.max(p.l - x, x - p.r, 0) + Math.max(p.t - y, y - p.b, 0)
+    const p = d.panels.reduce((a, b) => (far(b) < far(a) ? b : a)), pw = p.r - p.l, ph = p.b - p.t
+    const nx = squeeze(d.ex, d.full[0], k, (x - p.l) / pw, dx / pw), ny = squeeze(d.ey, d.full[1], k, (p.b - y) / ph, -dy / ph)
     const whole = nx[1] - nx[0] > (d.full[0][1] - d.full[0][0]) * 0.999
     setZoomed(whole ? null : { axes, x: nx, y: ny })
     setTip(null)
@@ -155,9 +178,12 @@ export function ScatterView({ id, s, view }: ViewProps) {
     if (!s.line || !cx || !cy) return []
     const ok = Array.from({ length: t.n }, (_, i) => i).filter(i => !Number.isNaN(cx.num[i]) && !Number.isNaN(cy.num[i]))
     const fit = (rows: number[]) => linreg(rows.map(i => cx.num[i]), rows.map(i => cy.num[i]))
-    if (!s.each || color?.kind !== 'cat') return ok.length > 2 ? [{ ...fit(ok), name: '상관계수', paint: '' }] : []
-    return color.cats.flatMap((name, k) => { const rows = ok.filter(i => color.num[i] === k); return rows.length > 2 ? [{ ...fit(rows), name, paint: paint(k) }] : [] })
-  }, [s.line, s.each, t, cx, cy, color])
+    return (split?.names ?? ['']).flatMap((_, at) => {
+      const here = split ? ok.filter(i => split.code[i] === at) : ok
+      if (!s.each || color?.kind !== 'cat') return here.length > 2 ? [{ ...fit(here), at, k: 0, name: split ? '' : '상관계수', paint: '' }] : []
+      return color.cats.flatMap((name, k) => { const rows = here.filter(i => color.num[i] === k); return rows.length > 2 ? [{ ...fit(rows), at, k, name, paint: paint(k) }] : [] }).map((l, k) => ({ ...l, k }))
+    })
+  }, [s.line, s.each, t, cx, cy, color, split])
   const aim = useAim(look, cx, cy)
   useEffect(() => {
     if (!d) return
@@ -166,9 +192,9 @@ export function ScatterView({ id, s, view }: ViewProps) {
     c.width = w * k; c.height = h * k
     const g = c.getContext('2d')!
     g.scale(k, k)
-    g.beginPath(); g.rect(pad.l, pad.t, w - pad.l - pad.r, h - pad.t - pad.b)
+    g.beginPath(); for (const p of d.panels) g.rect(p.l, p.t, p.r - p.l, p.b - p.t)
     if (zoom) g.clip()
-    if (tint) { g.imageSmoothingQuality = 'high'; g.drawImage(tint, pad.l, pad.t, w - pad.l - pad.r, h - pad.t - pad.b) }
+    if (tint) { g.imageSmoothingQuality = 'high'; d.panels.forEach((p, k) => g.drawImage(tint[k], p.l, p.t, p.r - p.l, p.b - p.t)) }
     const sel = hot ?? new Set<number>(s.sel)
     const range = color?.kind === 'num' ? extent(color.num) : null
     const sr = size ? extent(size.num) : null
@@ -205,7 +231,8 @@ export function ScatterView({ id, s, view }: ViewProps) {
         <button className="swap" title="축 바꾸기" aria-label="가로축과 세로축 바꾸기" onClick={() => set({ x: cy.name, y: cx.name })}>⇄</button>
         <Pick label="세로축" value={cy.name} options={list.map(c => c.name)} onChange={y => set({ y })} />
         <Pick label="색" value={color?.name ?? ''} none="한 가지 색" options={names(t, c => c.kind !== 'text')} onChange={color => set({ color })} />
-        <button className="ghost more fit" aria-label="선 맞추기" aria-pressed={!!s.hand} title="선을 직접 움직여 점에 맞춰 보기" onClick={() => { if (!s.hand) growWindow(id, 660); set({ hand: !s.hand }) }}><TrendingUp size={16} /><span>선 맞추기</span></button>
+        <SplitPick t={t} value={s.split} onChange={split => { growWindow(id, tallFor('scatter', { ...s, split })); set({ split }) }} />
+        <button className="ghost more fit" aria-label="선 맞추기" aria-pressed={!!s.hand} title="선을 직접 움직여 점에 맞춰 보기" onClick={() => { const p = { hand: !s.hand }; growWindow(id, tallFor('scatter', { ...s, ...p })); set(p) }}><TrendingUp size={16} /><span>선 맞추기</span></button>
         <button className="ghost more" aria-expanded={more} onClick={() => setMore(!more)}><SlidersHorizontal size={16} />꾸미기</button>
       </div>
       <div className="panes">
@@ -287,23 +314,24 @@ export function ScatterView({ id, s, view }: ViewProps) {
           if (next.length || s.sel.length) set({ sel: next })
         }}
         onPointerCancel={e => { fingers.current.delete(e.pointerId); if (!fingers.current.size) act.current = ''; setBox(null) }} onPointerLeave={() => setTip(null)}>
-        {d && <svg width={w} height={h} aria-label={`${cx.name}과 ${cy.name}의 산점도`} role="img"><Axes w={w} h={h} x={cx.name} y={cy.name} {...d} /></svg>}
+        {d && <svg width={w} height={h} aria-label={`${cx.name}과 ${cy.name}의 산점도`} role="img">{split ? <><SplitAxes panels={d.panels} frame={d.frame} w={w} h={h} x={cx.name} y={cy.name} xt={d.xt} yt={d.yt} />{d.panels.map(p => <PanelName key={p.k} p={p} name={split.names[p.k]} n={d.counts[p.k]} />)}</> : <Axes w={w} h={h} x={cx.name} y={cy.name} {...d} />}</svg>}
         <canvas ref={canvas} style={{ width: w, height: h }} />
         <svg width={w} height={h} className="over">
-          {d && (lines.length > 0 || aim) && <><clipPath id={`c${id}`}><rect x={pad.l} y={pad.t} width={Math.max(0, w - pad.l - pad.r)} height={Math.max(0, h - pad.t - pad.b)} /></clipPath>
-            {lines.map((l, k) => {
-              const f = (v: number) => l.intercept + l.slope * v, up = lines[0].slope > 0
-              return <g key={l.name}><line className="trend" style={l.paint ? { stroke: l.paint } : undefined} clipPath={`url(#c${id})`} x1={d.xs(d.ex[0])} x2={d.xs(d.ex[1])} y1={d.ys(f(d.ex[0]))} y2={d.ys(f(d.ex[1]))} />
-                {k < 5 && <text className="r" style={l.paint ? { fill: l.paint } : undefined} x={up ? pad.l + 8 : w - pad.r - 6} y={pad.t + 16 + k * 18} textAnchor={up ? 'start' : 'end'}>{l.name} r = {l.r.toFixed(2)}</text>}</g>
+          {d && (lines.length > 0 || aim) && <>{d.panels.map(p => <clipPath key={p.k} id={`c${id}-${p.k}`}><rect x={p.l} y={p.t} width={Math.max(0, p.r - p.l)} height={Math.max(0, p.b - p.t)} /></clipPath>)}
+            {lines.map(l => {
+              const f = (v: number) => l.intercept + l.slope * v, up = lines.find(o => o.at === l.at)!.slope > 0, p = d.panels[l.at], q = d.frames[l.at], k = l.k
+              if (!p) return null
+              return <g key={`${l.at}/${l.name}`}><line className="trend" style={l.paint ? { stroke: l.paint } : undefined} clipPath={`url(#c${id}-${l.at})`} x1={p.l} x2={p.r} y1={q.ys(f(d.ex[0]))} y2={q.ys(f(d.ex[1]))} />
+                {k < (split ? Math.min(3, (p.b - p.t) / 50) : 5) && <text className="r" style={l.paint ? { fill: l.paint } : undefined} x={up ? p.l + 8 : p.r - 6} y={p.t + 16 + k * 18} textAnchor={up ? 'start' : 'end'}>{l.name} r = {l.r.toFixed(2)}</text>}</g>
             })}
-            {aim && <AimLine id={id} aim={aim} d={d} w={w} h={h} versus={!!s.versus} square={!!s.square} set={l => tweak({ aim: { ...l, axes } })} />}</>}
+            {aim && d.panels.map(p => <AimLine key={p.k} clip={`c${id}-${p.k}`} aim={aim} d={d.frames[p.k]} only={split ? i => split.code[i] === p.k : undefined} versus={!!s.versus} square={!!s.square} set={l => tweak({ aim: { ...l, axes } })} />)}</>}
           {box && <rect className="lasso" x={Math.min(box[0], box[2])} y={Math.min(box[1], box[3])} width={Math.abs(box[2] - box[0])} height={Math.abs(box[3] - box[1])} />}
         </svg>
         {tip && <div className="tipbox" style={{ left: Math.min(tip.x + 12, w - 170), top: Math.max(4, Math.min(tip.y - 12, h - 96)) }}>
-          <b>{t.ids[tip.i] + 1}번 행</b>{[cx, cy, ...(color && color !== cx && color !== cy ? [color] : [])].map(c => <span key={c.name}>{c.name} <em>{c.kind === 'cat' ? c.cats[c.num[tip.i]] ?? '비어 있음' : fmt(c.num[tip.i])}</em></span>)}
+          <b>{t.ids[tip.i] + 1}번 행</b>{[...new Set([cx, cy, ...(color ? [color] : []), ...(split ? [split.col] : [])])].map(c => <span key={c.name}>{c.name} <em>{c.kind === 'num' ? fmt(c.num[tip.i]) : cell(c, tip.i) || '비어 있음'}</em></span>)}
         </div>}
       </div>
-      {aim && <AimPanel aim={aim} x={cx.name} y={cy.name} versus={!!s.versus} square={!!s.square} set={set} />}
+      {aim && <AimPanel aim={aim} x={cx.name} y={cy.name} versus={!!s.versus} square={!!s.square} set={p => { growWindow(id, tallFor('scatter', { ...s, ...p })); set(p) }} tweak={tweak} />}
       </div></div>
       <footer>{s.sel.length ? <><b>{s.sel.length.toLocaleString()}개 선택</b><button onClick={() => set({ sel: [] })}>선택 지우기</button></> : <><span className="by-mouse">끌어서 점을 고르면 다음 위젯으로 보낼 수 있어요. Shift를 누르면 더해집니다.</span><span className="by-touch">끌거나 눌러서 점을 고르고, 두 손가락으로 확대하세요.</span></>}
         {gone > 0 && <span>비어 있는 값이 있는 {gone}행은 뺐어요.</span>}</footer>
@@ -327,42 +355,49 @@ export function DistView({ id, s, view }: ViewProps) {
   const c = byName(t, s.col) ?? best[0] ?? usable[0]
   const by = s.by === '' ? undefined : byName(t, s.by) ?? (tg?.kind === 'cat' && tg !== c ? tg : undefined)
   const hot = useLinked(t)
-  const bars = useMemo(() => {
+  const split = useMemo(() => panelsOf(t, s.split), [t, s.split])
+  const held = useHeld(`${c?.name}`, useMemo(() => (c?.kind === 'num' ? extent(c.num) : [0, 1]), [c]))
+  /** 그래프마다의 막대. 나란히 볼 때도 구간과 세로 눈금은 모두 같다. */
+  const sets = useMemo(() => {
     if (!c) return []
-    const K = by ? by.cats.length + 1 : 1
+    const K = by ? by.cats.length + 1 : 1, P = split?.names.length ?? 1
     const put = (i: number) => (by ? (Number.isNaN(by.num[i]) ? K - 1 : by.num[i]) : 0)
-    if (c.kind === 'cat') {
-      const b = c.cats.map(name => ({ name, lo: 0, hi: 0, parts: new Array<number>(K).fill(0), hot: new Array<number>(K).fill(0), rows: [] as number[] }))
-      for (let i = 0; i < t.n; i++) if (!Number.isNaN(c.num[i])) { const q = b[c.num[i]]; q.parts[put(i)]++; q.rows.push(i); if (hot?.has(t.ids[i])) q.hot[put(i)]++ }
-      return b
-    }
-    const [a, z] = extent(c.num)
-    const step = binWidth(a, z, s.bins)
-    const lo = Math.floor(a / step + 1e-9) * step
-    const n = Math.max(1, Math.floor((z - lo) / step + 1e-9) + 1)
-    const b = Array.from({ length: n }, (_, k) => ({ name: `${fmt(lo + k * step)} ~ ${fmt(lo + (k + 1) * step)}`, lo: lo + k * step, hi: lo + (k + 1) * step, parts: new Array<number>(K).fill(0), hot: new Array<number>(K).fill(0), rows: [] as number[] }))
-    for (let i = 0; i < t.n; i++) if (!Number.isNaN(c.num[i])) { const q = b[Math.min(n - 1, Math.floor((c.num[i] - lo) / step + 1e-9))]; q.parts[put(i)]++; q.rows.push(i); if (hot?.has(t.ids[i])) q.hot[put(i)]++ }
-    if (s.cum) for (let k = 1; k < n; k++) { b[k].parts = b[k].parts.map((v, j) => v + b[k - 1].parts[j]); b[k].hot = b[k].hot.map((v, j) => v + b[k - 1].hot[j]) }
-    return b
-  }, [c, by, s.bins, s.cum, t, hot])
+    const step = c.kind === 'num' ? binWidth(held[0], held[1], s.bins) : 1
+    const lo = Math.floor(held[0] / step + 1e-9) * step
+    const n = c.kind === 'cat' ? c.cats.length : Math.max(1, Math.floor((held[1] - lo) / step + 1e-9) + 1)
+    return Array.from({ length: P }, (_, p) => {
+      const b = Array.from({ length: n }, (_, k) => ({ name: c.kind === 'cat' ? c.cats[k] : `${fmt(lo + k * step)} ~ ${fmt(lo + (k + 1) * step)}`, lo: lo + k * step, hi: lo + (k + 1) * step, parts: new Array<number>(K).fill(0), hot: new Array<number>(K).fill(0), rows: [] as number[] }))
+      const vals: number[] = []
+      for (let i = 0; i < t.n; i++) {
+        if (Number.isNaN(c.num[i]) || (split && split.code[i] !== p)) continue
+        const q = b[c.kind === 'cat' ? c.num[i] : Math.min(n - 1, Math.floor((c.num[i] - lo) / step + 1e-9))]
+        q.parts[put(i)]++; q.rows.push(i); vals.push(c.num[i])
+        if (hot?.has(t.ids[i])) q.hot[put(i)]++
+      }
+      if (s.cum && c.kind === 'num') for (let k = 1; k < n; k++) { b[k].parts = b[k].parts.map((v, j) => v + b[k - 1].parts[j]); b[k].hot = b[k].hot.map((v, j) => v + b[k - 1].hot[j]) }
+      const m = mean(vals), dev = sd(vals, m)
+      const curve = s.curve && c.kind === 'num' && dev > 0 ? Array.from({ length: 121 }, (_, i) => {
+        const f = i / 120, x = lo + f * n * step, u = (x - m) / dev
+        return [f, vals.length * (s.cum ? normalCdf(u) : (step * Math.exp(-u * u / 2)) / (dev * 2.506628))]
+      }) : []
+      return { bars: b, curve, n: vals.length }
+    })
+  }, [c, by, split, held, s.bins, s.cum, s.curve, t, hot])
   const dots = !!s.dots && c?.kind === 'num' && t.n <= MOST
   if (!c) return <div className="empty"><p>그릴 수 있는 열이 없어요.</p></div>
   const vals = c.kind === 'num' ? present(c.num) : []
-  const m = mean(vals), dev = sd(vals, m)
-  const curve = s.curve && c.kind === 'num' && dev > 0 ? Array.from({ length: 121 }, (_, i) => {
-    const f = i / 120, x = bars[0].lo + f * (bars[bars.length - 1].hi - bars[0].lo), u = (x - m) / dev
-    return [f, vals.length * (s.cum ? normalCdf(u) : ((bars[0].hi - bars[0].lo) * Math.exp(-u * u / 2)) / (dev * 2.506628))]
-  }) : []
-  const top = Math.max(1, ...curve.map(p => p[1]), ...bars.map(b => b.parts.reduce((x, y) => x + y, 0)))
-  const yt = ticks(0, top * 1.05, h / 60).filter(Number.isInteger)
-  const ys = (v: number) => h - pad.b - (v / (top * 1.05)) * (h - pad.t - pad.b)
-  const bw = (w - pad.l - pad.r) / bars.length
+  const top = Math.max(1, ...sets.flatMap(d => [...d.curve.map(p => p[1]), ...d.bars.map(b => b.parts.reduce((x, y) => x + y, 0))]))
+  const panels: Panel[] = split ? layout(split.names.length, w, h, pad) : [{ k: 0, l: pad.l, r: w - pad.r, t: pad.t, b: h - pad.b, left: true, low: true }]
+  const pw = panels[0].r - panels[0].l, ph = panels[0].b - panels[0].t
+  const yt = ticks(0, top * 1.05, split ? Math.max(2, ph / 45) : h / 60).filter(Number.isInteger)
+  const bw = pw / sets[0].bars.length
   const every = Math.max(1, Math.ceil(46 / bw))
   return (
     <div className="body flush">
       <div className="controls">
         <Pick label="변수" value={c.name} options={usable.map(c => c.name)} onChange={col => set({ col })} />
-        <Pick label="나눠 보기" value={by?.name ?? ''} none="나누지 않음" options={cats(t).filter(x => x !== c).map(c => c.name)} onChange={by => set({ by })} />
+        <Pick label="색으로 나누기" value={by?.name ?? ''} none="나누지 않음" options={cats(t).filter(x => x !== c).map(c => c.name)} onChange={by => set({ by })} />
+        <SplitPick t={t} value={s.split} onChange={split => { growWindow(id, tallFor('dist', { split })); set({ split }) }} />
         {c.kind === 'num' && <Seg label="보기" value={s.dots ? 'dots' : 'bars'} options={[['bars', '막대'], ['dots', '점']]} onChange={v => set({ dots: v === 'dots' })} />}
         {c.kind === 'num' && !dots && <label className="field"><span>막대 수</span><input type="range" min={4} max={40} value={s.bins} onChange={e => set({ bins: +e.target.value })} /></label>}
         {c.kind === 'num' && !dots && <><label className="check"><input type="checkbox" checked={s.curve} onChange={e => set({ curve: e.target.checked })} />정규분포 곡선</label>
@@ -370,33 +405,42 @@ export function DistView({ id, s, view }: ViewProps) {
       </div>
       {s.dots && !dots && c.kind === 'num' && <p className="hint">점은 {MOST.toLocaleString()}행까지 그릴 수 있어서 막대로 보여요. 앞에 [데이터 샘플러]를 이어 줄여 보세요.</p>}
       {by && <Legend col={by} on={setFocus} off={focus} />}
-      {dots ? <DotPlot id={id} t={t} c={c} by={by} focus={focus} /> : null}
+      {dots ? <DotPanels id={id} t={t} c={c} by={by} split={split} focus={focus} /> : null}
       <div className="plot" ref={ref} style={dots ? { display: 'none' } : undefined}>
         {w > 120 && h > 100 && <svg width={w} height={h} role="img" aria-label={`${c.name}의 분포`}>
           <g className="axes">
-            {yt.map(v => <g key={v}><line x1={pad.l} x2={w - pad.r} y1={ys(v)} y2={ys(v)} /><text x={pad.l - 8} y={ys(v) + 4} textAnchor="end">{v}</text></g>)}
-            {bars.map((b, k) => c.kind === 'cat'
-              ? <text key={k} x={pad.l + (k + 0.5) * bw} y={h - pad.b + 17} textAnchor="middle">{b.name.length * 13 > bw ? b.name.slice(0, Math.max(1, Math.floor(bw / 13) - 1)) + '…' : b.name}</text>
-              : k % every === 0 && <text key={k} x={pad.l + k * bw} y={h - pad.b + 17} textAnchor="middle">{fmt(b.lo)}</text>)}
             <text className="name" x={(pad.l + w - pad.r) / 2} y={h - 8} textAnchor="middle">{c.name}</text>
             <text className="name" transform={`translate(18 ${(pad.t + h - pad.b) / 2}) rotate(-90)`} textAnchor="middle">행 수</text>
           </g>
-          {bars.map((b, k) => {
-            let sum = 0
-            const gap = c.kind === 'cat' ? bw * 0.14 : Math.min(1, bw * 0.1)
-            return <g key={k} className="pickable" onClick={e => pickRows(id, t, b.rows, e.shiftKey)}><rect x={pad.l + k * bw} y={pad.t} width={bw} height={Math.max(0, h - pad.t - pad.b)} fill="none" pointerEvents="all" />{b.parts.map((v, j) => {
-              if (!v) return null
-              const y1 = ys(sum), y0 = ys(sum + v)
-              sum += v
-              const part = b.hot[j], fill = by ? (j === by.cats.length ? '#b6bcc8' : paint(j)) : '#2e86de'
-              return <Fragment key={j}><rect x={pad.l + k * bw + gap} width={Math.max(1, bw - gap * 2)} y={y0} height={Math.max(0.5, y1 - y0 - (by ? 1 : 0))} fill={fill} opacity={(focus !== null && focus !== j) || hot ? 0.25 : 1}><title>{`${b.name}${by ? `, ${by.cats[j] ?? '비어 있음'}` : ''}: ${v}행`}</title></rect>
-                {part > 0 && <rect className="part" x={pad.l + k * bw + gap} width={Math.max(1, bw - gap * 2)} y={ys(sum - v + part)} height={Math.max(1, y1 - ys(sum - v + part) - (by && part === v ? 1 : 0))} fill={fill} pointerEvents="none" />}</Fragment>
-            })}</g>
+          {panels.map(p => {
+            const { bars, curve, n } = sets[p.k], ys = (v: number) => p.b - (v / (top * 1.05)) * (p.b - p.t)
+            return <g key={p.k}>
+              {split && <PanelName p={p} name={split.names[p.k]} n={n} />}
+              <g className="axes">
+                {split && <rect className="panel-box" x={p.l} y={p.t} width={Math.max(0, pw)} height={Math.max(0, ph)} />}
+                {yt.map(v => <g key={v}><line x1={p.l} x2={p.r} y1={ys(v)} y2={ys(v)} />{p.left && <text x={p.l - 8} y={ys(v) + 4} textAnchor="end">{v}</text>}</g>)}
+                {p.low && bars.map((b, k) => c.kind === 'cat'
+                  ? <text key={k} x={p.l + (k + 0.5) * bw} y={p.b + 17} textAnchor="middle">{b.name.length * 13 > bw ? b.name.slice(0, Math.max(1, Math.floor(bw / 13) - 1)) + '…' : b.name}</text>
+                  : k % every === 0 && <text key={k} x={p.l + k * bw} y={p.b + 17} textAnchor="middle">{fmt(b.lo)}</text>)}
+              </g>
+              {bars.map((b, k) => {
+                let sum = 0
+                const gap = c.kind === 'cat' ? bw * 0.14 : Math.min(1, bw * 0.1)
+                return <g key={k} className="pickable" onClick={e => pickRows(id, t, b.rows, e.shiftKey)}><rect x={p.l + k * bw} y={p.t} width={Math.max(0, bw)} height={Math.max(0, ph)} fill="none" pointerEvents="all" />{b.parts.map((v, j) => {
+                  if (!v) return null
+                  const y1 = ys(sum), y0 = ys(sum + v)
+                  sum += v
+                  const part = b.hot[j], fill = by ? (j === by.cats.length ? '#b6bcc8' : paint(j)) : '#2e86de'
+                  return <Fragment key={j}><rect x={p.l + k * bw + gap} width={Math.max(1, bw - gap * 2)} y={y0} height={Math.max(0.5, y1 - y0 - (by ? 1 : 0))} fill={fill} opacity={(focus !== null && focus !== j) || hot ? 0.25 : 1}><title>{`${split ? `${split.names[p.k]}, ` : ''}${b.name}${by ? `, ${by.cats[j] ?? '비어 있음'}` : ''}: ${v}행`}</title></rect>
+                    {part > 0 && <rect className="part" x={p.l + k * bw + gap} width={Math.max(1, bw - gap * 2)} y={ys(sum - v + part)} height={Math.max(1, y1 - ys(sum - v + part) - (by && part === v ? 1 : 0))} fill={fill} pointerEvents="none" />}</Fragment>
+                })}</g>
+              })}
+              {curve.length > 0 && <path className="curve" d={'M' + curve.map(([f, v]) => `${(p.l + f * pw).toFixed(1)} ${ys(v).toFixed(1)}`).join('L')} />}
+            </g>
           })}
-          {curve.length > 0 && <path className="curve" d={'M' + curve.map(([f, v]) => `${(pad.l + f * (w - pad.l - pad.r)).toFixed(1)} ${ys(v).toFixed(1)}`).join('L')} />}
         </svg>}
       </div>
-      {!dots && <footer>{vals.length > 0 ? <span>평균 <b>{fmt(m)}</b> · 중앙값 <b>{fmt(quantile(vals.sort((a, b) => a - b), 0.5))}</b> · 표준편차 <b>{fmt(dev)}</b> · 비어 있는 값 {t.n - vals.length}개</span> : <span>범주 {c.cats.length}종류</span>}<span className="by-mouse">막대를 누르면 그 행들을 다른 창에서도 강조해요.</span></footer>}
+      {!dots && <footer>{vals.length > 0 ? <span>평균 <b>{fmt(mean(vals))}</b> · 중앙값 <b>{fmt(quantile([...vals].sort((a, b) => a - b), 0.5))}</b> · 표준편차 <b>{fmt(sd(vals))}</b> · 비어 있는 값 {t.n - vals.length}개</span> : <span>범주 {c.cats.length}종류</span>}<span className="by-mouse">막대를 누르면 그 행들을 다른 창에서도 강조해요.</span></footer>}
     </div>
   )
 }
@@ -436,9 +480,10 @@ export function BoxView({ id, s, view }: ViewProps) {
     const all = g ? g.cats.flatMap((c, k) => make(c, k, i => g.num[i] === k)) : make('전체', 0, () => true)
     return s.sort ? all.sort((a, b) => b.q2 - a.q2) : all
   }, [t, v, g, s.sort])
+  const held = useHeld(`${v?.name}`, useMemo(() => (v ? extent(v.num) : [0, 1]), [v]))
   if (!v) return <div className="empty"><p>숫자로 된 열이 있어야 그릴 수 있어요.</p></div>
   const L = Math.min(150, 24 + Math.max(24, ...rows.map(r => [...r.name].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? 13 : 7.5), 0))))
-  const e = roomy(extent(v.num), 0.04)
+  const e = roomy(held, 0.04)
   const xs = (x: number) => L + ((x - e[0]) / (e[1] - e[0])) * (w - L - 20)
   const rh = Math.max(46, Math.min(96, (h - 60) / Math.max(1, rows.length)))
   const H = Math.max(h - 1, rows.length * rh + 58)

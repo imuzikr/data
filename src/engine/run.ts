@@ -1,6 +1,7 @@
 import { buildTable, catCol, features, numCol, parseDelimited, rowsById, takeRows, target, type Column, type Table } from '../core/table'
 import { correlations, dropUnused, focusPair, impute, merge, plainTable, sample, stack, textCol } from '../core/ops'
-import { compute } from '../core/formula'
+import { compute, Unknown } from '../core/formula'
+import { readSliders, valuesOf } from '../core/sliders'
 import { columnStats, groupBy, type Stat, type ColumnStat } from '../core/summary'
 import { continuize, discretize } from '../core/recode'
 import { uniqueName } from '../core/names'
@@ -157,15 +158,15 @@ export function run(type: string, title: string, s: Settings, inp: Inputs, files
     }
     case 'formula': {
       let t = table()
-      const first = t.cols.length
+      const first = t.cols.length, vars = valuesOf(readSliders(s.sliders))
       const list = (s.list as { name: string; expr: string }[]).map(f => {
         if (!f.expr.trim()) return { problem: '', empty: 0, sample: '' }
         try {
           const name = uniqueName(f.name.trim() || '새 열', new Set(t.cols.map(c => c.name)))
-          const { col, empty } = compute(f.expr, name, t)
+          const { col, empty } = compute(f.expr, name, t, vars)
           t = { ...t, cols: [...t.cols, col] }
           return { problem: '', empty, sample: name }
-        } catch (e) { return { problem: (e as Error).message, empty: 0, sample: '' } }
+        } catch (e) { return { problem: (e as Error).message, unknown: e instanceof Unknown ? e.word : undefined, empty: 0, sample: '' } }
       })
       const made = t.cols.length - first
       const wrong = list.some(x => x.problem)

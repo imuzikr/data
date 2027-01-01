@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Column, Table } from '../core/table'
 import { features, target } from '../core/table'
+import { panelable, type Panel } from '../core/split'
+import { hold } from '../core/play'
 import type { Settings } from '../engine/types'
 import { highlight, setSettings, useStore } from '../store'
 
@@ -85,6 +87,29 @@ export function pickRows(id: string, t: Rows, rows: number[], add: boolean) {
 }
 /** 강조한 행을 값의 자리에 찍는 점. 겹치지 않게 옆으로 조금씩 흩는다. */
 export const Spots = ({ list }: { list: { key: number; x: number; y: number }[] }) => <g className={list.length > 60 ? 'spots many' : 'spots'}>{list.slice(0, 600).map(p => <circle key={p.key} cx={p.x} cy={p.y} r="4.5" />)}</g>
+
+/** 나란히 보기의 제목과 눈금. 눈금 글자는 왼쪽 끝과 맨 아래 그래프에만 적어 자리를 아낀다. */
+export const PanelName = ({ p, name, n }: { p: Panel; name: string; n?: number }) => {
+  const room = p.r - p.l, tail = n === undefined ? '' : ` ${n.toLocaleString()}행`
+  let cut = name
+  while (cut.length > 1 && [...cut + tail].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? 13.5 : 8), 0) > room) cut = cut.slice(0, -1)
+  return <text className="panel-name" x={p.l + 1} y={p.t - 8}>{cut === name ? name : `${cut.slice(0, -1)}…`}<tspan>{tail}</tspan><title>{name}</title></text>
+}
+export const SplitPick = ({ t, value, onChange }: { t: Table; value?: string; onChange: (v: string) => void }) => {
+  const list = useMemo(() => panelable(t).map(c => c.name), [t])
+  return list.length ? <Pick label="나란히 보기" value={value && list.includes(value) ? value : ''} none="한 그래프로" options={list} onChange={onChange} /> : null
+}
+/**
+ * 슬라이더를 움직이는 동안 축의 범위를 붙든다. 데이터에 맞춰 축이 함께 늘어나면 그래프가 그대로인 것처럼 보이기 때문이다.
+ * 값이 범위를 벗어나거나 너무 작아질 때만 넉넉히 다시 잡는다.
+ */
+export function useHeld(key: string, now: [number, number]): [number, number] {
+  const sliding = useStore(s => s.sliding), old = useRef({ key: '', e: now })
+  const keep = sliding && old.current.key === key
+  const e = keep ? hold(old.current.e, now) : now
+  old.current = { key, e }
+  return useMemo(() => e, [e[0], e[1]])
+}
 
 export const names = (t: Table, f: (c: Column) => boolean = () => true) => t.cols.filter(f).map(c => c.name)
 export const byName = (t: Table, n?: string) => t.cols.find(c => c.name === n)

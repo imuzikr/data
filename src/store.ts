@@ -33,13 +33,15 @@ interface State extends Board {
   toast: { text: string; key: number } | null
   /** 한 창에서 고른 행. 같은 행이 있는 다른 창이 함께 강조한다. 저장하지도, 다음 위젯으로 보내지도 않는다. */
   linked: Linked | null
+  /** 마지막으로 바꾼 것이 슬라이더인지. 그동안은 그래프가 축을 붙들어 둬서 움직임이 보인다. */
+  sliding: boolean
   dialog: 'save' | 'wipe' | 'picture' | null
   /** 지우기 전에 저장하려고 연 저장 창인지. 닫으면 지우기 창으로 돌아간다. */
   thenWipe: boolean
 }
 
 export const useStore = create<State>(() => ({
-  name: '', nodes: [], edges: [], notes: [], past: [], future: [], loaded: 0, results: {}, busy: false, saved: true, windows: [], menu: null, naming: null, edgeOpen: null, toast: null, linked: null, dialog: null, thenWipe: false,
+  name: '', nodes: [], edges: [], notes: [], past: [], future: [], loaded: 0, results: {}, busy: false, saved: true, windows: [], menu: null, naming: null, edgeOpen: null, toast: null, linked: null, sliding: false, dialog: null, thenWipe: false,
 }))
 const { getState: get, setState: set } = useStore
 const uid = () => Math.random().toString(36).slice(2, 9)
@@ -101,6 +103,7 @@ function apply(g: Board, more: Partial<State> = {}) {
     results: Object.fromEntries(Object.entries(s.results).filter(([k]) => alive.has(k))),
     edgeOpen: g.edges.some(e => e.id === s.edgeOpen) ? s.edgeOpen : null,
     linked: relink(s.linked, g.nodes),
+    sliding: false,
     ...more,
   }))
   clearTimeout(timer)
@@ -190,6 +193,8 @@ export const setSettings = (id: string, patch: Settings) => {
   if (patch.sel) highlight(id, get().results[id]?.view?.table?.root, patch.sel)
   commit(g => ({ ...g, nodes: g.nodes.map(n => (n.id === id ? { ...n, settings: { ...n.settings, ...patch } } : n)) }), `${id}:${Object.keys(patch)}`)
 }
+/** 슬라이더를 움직이는 동안의 설정. 잇달아 바뀌어도 되돌리기는 한 번이다. */
+export const slide = (id: string, patch: Settings) => { setSettings(id, patch); set({ sliding: true }) }
 /** typing이면 쓰는 도중이므로 그대로 두고, 다 쓴 뒤에 겹치는 이름에 번호를 붙인다. */
 export function rename(id: string, title: string, typing = false) {
   const { nodes } = get()
@@ -250,13 +255,15 @@ export const editNote = (id: string, patch: Partial<Note>, key = '') => commit(g
 
 /* ── 창, 메뉴, 알림 ──────────────────────────────── */
 
+/** 선 맞추기나 나란히 보기처럼 자리가 더 필요한 모습의 높이 */
+export const tallFor = (type: string, s: Settings) => Math.max(s.hand ? (s.by === 'eq' ? 740 : 660) : 0, s.split ? (type === 'scatter' ? 600 : 560) : 0)
 export function openWindow(id: string) {
   const n = get().nodes.find(n => n.id === id)
   if (!n) return
   const old = get().windows.find(w => w.id === id)
   if (old) return set(s => ({ windows: [...s.windows.filter(w => w !== old), old] }))
   const area = document.querySelector('.stage')!.getBoundingClientRect()
-  const [w0, h0] = SPEC[n.type].size
+  const [w0, h1] = SPEC[n.type].size, h0 = Math.max(h1, tallFor(n.type, n.settings))
   const w = Math.min(w0, area.width - 24), h = Math.min(h0, area.height - 24)
   const k = get().windows.length % 6
   const x = Math.max(12, Math.min(area.width - w - 12, area.width - w - 28 - k * 36))

@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { features, fmt, josa, target, type Column, type Table } from '../core/table'
+import { features, fmt, josa, takeRows, target, type Column, type Table } from '../core/table'
 import { extent, mean, present, quantile, rng, sd, ticks } from '../core/stats'
-import { STATS, along, density, groupsOf, lines, readDate, summary, type Stat } from '../core/summary'
+import { NONE, STATS, along, density, groupsOf, lines, readDate, summary, type Stat } from '../core/summary'
+import { columnsFor, panelsOf } from '../core/split'
 import { partly } from '../ml/cover'
 import { CoverNote } from './notice'
 import { pad, roomy } from './charts'
+import { growWindow, tallFor } from '../store'
 import { wide } from './Grid'
-import { Check, Pick, Seg, Slide, Spots, pickRows, useLinked, byName, cats, nums, paint, telling, useSet, useSize, type ViewProps } from './parts'
+import { Check, Pick, Seg, Slide, Spots, SplitPick, pickRows, useHeld, useLinked, byName, cats, nums, paint, telling, useSet, useSize, type ViewProps } from './parts'
 
 const MANY = 60
 /** 막대나 바이올린을 나눌 수 있는 열. 값의 가짓수가 너무 많으면 뺀다. */
@@ -25,7 +27,8 @@ function slant(names: string[], slot: number) {
 }
 
 /** 세로축은 제자리에 두고 그림만 옆으로 미는 틀 */
-function Side({ size: [ref, { w, h }], min, n, names, y, range, label, zero, children }: { size: ReturnType<typeof useSize<HTMLDivElement>>; min: number; n: number; names: string[]; y: string; range: [number, number]; label: string; zero?: boolean; children: (x: (i: number) => number, slot: number, ys: (v: number) => number) => React.ReactNode }) {
+function Side({ min, n, names, y, range, label, zero, children }: { min: number; n: number; names: string[]; y: string; range: [number, number]; label: string; zero?: boolean; children: (x: (i: number) => number, slot: number, ys: (v: number) => number) => React.ReactNode }) {
+  const [ref, { w, h }] = useSize<HTMLDivElement>()
   const slot = Math.max(min, (w - pad.l - pad.r) / Math.max(1, n)), W = pad.l + slot * n + pad.r
   const tag = slant(names, slot), base = h - tag.room - (W > w ? 12 : 4)
   const ys = (v: number) => base - ((v - range[0]) / (range[1] - range[0] || 1)) * (base - pad.t - 8)
@@ -39,7 +42,7 @@ function Side({ size: [ref, { w, h }], min, n, names, y, range, label, zero, chi
           {children(x, slot, ys)}
           {names.map((s, i) => tag.text(s, x(i), base + 18))}
         </svg></div>
-        <svg className="over" width={pad.l} height={h - (W > w ? 12 : 0)}><rect width={pad.l - 1} height={h} fill="#fff" />
+        <svg className="over" width={pad.l} height={h - (W > w ? 12 : 0)}><rect width={pad.l - 1} height={W > w ? h : base + 5} fill="#fff" />
           <g className="axes">{yt.map(v => <text key={v} x={pad.l - 8} y={ys(v) + 4} textAnchor="end">{fmt(v)}</text>)}
             <text className="name" transform={`translate(17 ${(pad.t + base) / 2}) rotate(-90)`} textAnchor="middle">{y}</text></g></svg>
       </>}
@@ -47,10 +50,16 @@ function Side({ size: [ref, { w, h }], min, n, names, y, range, label, zero, chi
   )
 }
 
+/** 집단마다 하나씩 나란히 놓는 틀 */
+function Panes({ n, children }: { n: number; children: (k: number) => React.ReactNode }) {
+  const [ref, { w, h }] = useSize<HTMLDivElement>(), cols = columnsFor(n, w, h, 170)
+  return <div className="panels" ref={ref} style={{ gridTemplateColumns: `repeat(${cols}, 1fr)`, gridAutoRows: `minmax(170px, ${Math.floor(h / Math.ceil(n / cols))}px)` }}>
+    {w > 0 && Array.from({ length: n }, (_, k) => <div key={k} className="panel1">{children(k)}</div>)}</div>
+}
+
 export function BarView({ id, s, view }: ViewProps) {
   const set = useSet(id)
   const t: Table = view.table
-  const size = useSize<HTMLDivElement>()
   const groups = useMemo(() => splitters(t), [t])
   const tg = target(t)
   const x = groups.find(c => c.name === s.x) ?? groups.find(c => c === tg && c.kind === 'cat') ?? groups.find(c => c.kind === 'cat') ?? groups[0]
@@ -60,6 +69,7 @@ export function BarView({ id, s, view }: ViewProps) {
   const stat: Stat = y ? s.stat : 'count'
   const by = s.by ? groups.find(c => c.name === s.by && c !== x) : undefined
   const hot = useLinked(t)
+  const split = useMemo(() => panelsOf(t, s.split), [t, s.split])
   const where = useMemo(() => x && { x: groupsOf(x, t.n), by: by && groupsOf(by, t.n) }, [x, by, t])
   const d = useMemo(() => {
     if (!x) return null
@@ -67,38 +77,55 @@ export function BarView({ id, s, view }: ViewProps) {
     const order = r.names.map((_, i) => i)
     const big = (i: number) => r.cells[i].reduce((a, c) => a + (c.value || 0), 0) / (stat === 'count' || stat === 'sum' ? 1 : Math.max(1, r.cells[i].filter(c => c.n).length))
     if (s.sort) order.sort((a, b) => big(b) - big(a))
-    return { parts: r.parts, names: order.map(i => r.names[i]), cells: order.map(i => r.cells[i]) }
-  }, [t, x, y, stat, by, s.sort])
-  if (!x || !d) return <None>집단으로 나눌 수 있는 열이 필요해요.</None>
-  const K = Math.max(1, d.parts.length), spread = s.spread && stat === 'mean'
-  const inside = (name: string, k: number) => { const a = where!.x.names.indexOf(name); return Array.from({ length: t.n }, (_, i) => i).filter(i => where!.x.code[i] === a && (!where!.by || where!.by.code[i] === k)) }
-  // 행 수와 합계는 막대 안의 몫으로, 나머지는 행마다의 값을 점으로 강조한다.
+    const whole = { k: 0, t, names: order.map(i => r.names[i]), cells: order.map(i => r.cells[i]) }
+    if (!split) return { parts: r.parts, sets: [whole] }
+    // 나란히 볼 때도 막대의 자리와 순서는 모든 그래프에서 같다. 그 집단에 없는 막대는 비워 둔다.
+    const sets = split.names.map((_, k) => {
+      const sub = takeRows(t, Array.from({ length: t.n }, (_, i) => i).filter(i => split.code[i] === k)), col = (c?: Column) => c && sub.cols.find(o => o.name === c.name)
+      const q = summary(sub, col(x)!, stat === 'count' ? undefined : col(y), stat, col(by))
+      const part = r.parts.map(p => q.parts.indexOf(p))
+      return { k, t: sub, names: whole.names, cells: whole.names.map(n => { const a = q.names.indexOf(n); return (by ? part : [0]).map(b => (a < 0 || b < 0 ? NONE : q.cells[a][b])) }) }
+    })
+    return { parts: r.parts, sets }
+  }, [t, x, y, stat, by, s.sort, split])
   const share = stat === 'count' || stat === 'sum'
-  const [lo, hi] = extent([...d.cells.flat().filter(c => c.n).flatMap(c => (spread ? [c.value - c.sd, c.value + c.sd] : [c.value])), ...(hot && !share ? Array.from(y!.num).filter((v, i) => hot.has(t.ids[i]) && !Number.isNaN(v)) : [])])
-  const range: [number, number] = [Math.min(0, lo) * 1.06, Math.max(0, hi) * 1.06 || 1]
+  const spread = s.spread && stat === 'mean'
+  const ends = useMemo((): [number, number] => {
+    const all = d?.sets.flatMap(q => q.cells.flat()).filter(c => c.n).flatMap(c => (spread ? [c.value - c.sd, c.value + c.sd] : [c.value])) ?? []
+    const [lo, hi] = extent([...all, ...(hot && !share && y ? Array.from(y.num).filter((v, i) => hot.has(t.ids[i]) && !Number.isNaN(v)) : [])])
+    return [Math.min(0, lo), Math.max(0, hi)]
+  }, [d, spread, hot, share, y, t])
+  const held = useHeld(`${x?.name}|${y?.name}|${stat}`, ends)
+  if (!x || !d) return <None>집단으로 나눌 수 있는 열이 필요해요.</None>
+  const K = Math.max(1, d.parts.length)
+  const inside = (name: string, k: number, panel: number) => { const a = where!.x.names.indexOf(name); return Array.from({ length: t.n }, (_, i) => i).filter(i => where!.x.code[i] === a && (!where!.by || where!.by.code[i] === k) && (!split || split.code[i] === panel)) }
+  // 행 수와 합계는 막대 안의 몫으로, 나머지는 행마다의 값을 점으로 강조한다.
+  const range: [number, number] = [ends[0] < 0 ? held[0] * 1.06 : 0, held[1] * 1.06 || 1]
   const word = STATS.find(x => x[0] === stat)![1]
   // 집단마다 한 행뿐이면(이미 묶어서 계산한 표) 평균을 낸 것이 아니라 그 값 그대로다.
-  const single = d.cells.flat().every(c => c.n <= 1)
-  const color = (i: number, k: number) => (by ? shade(by, d.parts[k], k) : x === tg ? shade(x, d.names[i], i) : '#2e86de')
+  const single = d.sets.every(q => q.cells.flat().every(c => c.n <= 1))
+  const color = (i: number, k: number) => (by ? shade(by, d.parts[k], k) : x === tg ? shade(x, d.sets[0].names[i], i) : '#2e86de')
   return (
     <div className="body flush">
       <div className="controls">
         <Pick label="집단" value={x.name} options={groups.map(c => c.name)} onChange={x => set({ x })} />
         <Pick label="계산" value={stat} options={y ? STATS : STATS.filter(x => x[0] === 'count')} onChange={stat => set({ stat })} />
         {stat !== 'count' && y && <Pick label="값" value={y.name} options={list.map(c => c.name)} onChange={y => set({ y })} />}
-        <Pick label="나눠 보기" value={by?.name ?? ''} none="나누지 않음" options={groups.filter(c => c !== x).map(c => c.name)} onChange={by => set({ by })} />
+        <Pick label="색으로 나누기" value={by?.name ?? ''} none="나누지 않음" options={groups.filter(c => c !== x).map(c => c.name)} onChange={by => set({ by })} />
+        <SplitPick t={t} value={s.split} onChange={split => { growWindow(id, tallFor('bar', { split })); set({ split }) }} />
       </div>
       <div className="looks"><Check label="크기순으로" on={!!s.sort} set={sort => set({ sort })} /><Check label="표준편차 표시" on={!!spread} off={stat !== 'mean'} set={spread => set({ spread })} /></div>
       {by && <Names list={d.parts.map((p, k) => [p, shade(by, p, k)])} />}
-      <Side size={size} min={Math.max(30, K * 15 + 10)} n={d.names.length} names={d.names} y={stat === 'count' ? '행 수' : single ? y!.name : `${y!.name} ${word}`} range={range} zero label={`${x.name}마다 ${stat === 'count' ? '' : y!.name + ' '}${word}`}>
+      {(() => {
+        const draw = (q: (typeof d.sets)[0]) => <Side min={Math.max(30, K * 15 + 10)} n={q.names.length} names={q.names} y={split ? '' : stat === 'count' ? '행 수' : single ? y!.name : `${y!.name} ${word}`} range={range} zero label={`${split ? `${split.names[q.k]}, ` : ''}${x.name}마다 ${stat === 'count' ? '' : y!.name + ' '}${word}`}>
         {(at, slot, ys) => {
           const bw = Math.min(64, (slot * 0.78) / K)
-          return d.cells.map((row, i) => row.map((c, k) => {
+          return q.cells.map((row, i) => row.map((c, k) => {
             if (!c.n || Number.isNaN(c.value)) return null
             const X = at(i) - (bw * K) / 2 + k * bw, a = ys(0), b = ys(c.value), fill = color(i, k), up = c.value >= 0, tip = spread ? ys(c.value + (up ? c.sd : -c.sd)) : b
-            const chosen = hot ? inside(d.names[i], k).filter(r => hot.has(t.ids[r])) : []
+            const chosen = hot ? inside(q.names[i], k, q.k).filter(r => hot.has(t.ids[r])) : []
             const part = !hot || !share ? 0 : stat === 'count' ? chosen.length : chosen.reduce((a, r) => a + (y!.num[r] || 0), 0)
-            return <g key={`${i}/${k}`} className="bar pickable" onClick={e => pickRows(id, t, inside(d.names[i], k), e.shiftKey)}><title>{`${d.names[i]}${by ? ` · ${d.parts[k]}` : ''}\n${word} ${fmt(c.value)}\n${c.n.toLocaleString()}행${c.sd >= 0 ? `, 표준편차 ${fmt(c.sd)}` : ''}`}</title>
+            return <g key={`${i}/${k}`} className="bar pickable" onClick={e => pickRows(id, t, inside(q.names[i], k, q.k), e.shiftKey)}><title>{`${q.names[i]}${by ? ` · ${d.parts[k]}` : ''}\n${word} ${fmt(c.value)}\n${c.n.toLocaleString()}행${c.sd >= 0 ? `, 표준편차 ${fmt(c.sd)}` : ''}`}</title>
               <rect x={X + 1} y={Math.min(a, b)} width={Math.max(2, bw - 2)} height={Math.max(1, Math.abs(a - b))} rx={Math.min(5, bw / 4)} fill={fill} opacity={hot ? 0.3 : 1} />
               {part !== 0 && <rect className="part" x={X + 1} y={Math.min(a, ys(part))} width={Math.max(2, bw - 2)} height={Math.max(1, Math.abs(a - ys(part)))} rx={Math.min(5, bw / 4)} fill={fill} />}
               {hot && !share && <Spots list={chosen.filter(r => !Number.isNaN(y!.num[r])).map(r => ({ key: r, x: X + bw / 2 + (rng(t.ids[r] + 1)() - 0.5) * bw * 0.6, y: ys(y!.num[r]) }))} />}
@@ -107,6 +134,8 @@ export function BarView({ id, s, view }: ViewProps) {
           }))
         }}
       </Side>
+        return split ? <Panes n={d.sets.length}>{k => <><h4>{split.names[k]} <small>{d.sets[k].t.n.toLocaleString()}행</small></h4>{draw(d.sets[k])}</>}</Panes> : draw(d.sets[0])
+      })()}
       <footer><span>막대는 늘 0에서 시작해요.{spread ? ' 가는 선은 평균에서 표준편차만큼 위아래입니다.' : ''} 막대 위에 올려 두면 자세한 값이 보여요.</span></footer>
     </div>
   )
@@ -168,7 +197,7 @@ export function LineView({ id, s, view }: ViewProps) {
     <div className="body flush">
       <div className="controls">
         <Pick label="가로축" value={x?.name ?? ''} none="행 순서" options={t.cols.filter(c => c.kind !== 'text' || t.n < 2000).map(c => c.name)} onChange={x => set({ x })} />
-        <Pick label="나눠 보기" value={by?.name ?? ''} none="나누지 않음" options={splits.map(c => c.name)} onChange={by => set({ by })} />
+        <Pick label="색으로 나누기" value={by?.name ?? ''} none="나누지 않음" options={splits.map(c => c.name)} onChange={by => set({ by })} />
         <div className="looks in"><Check label="점 표시" on={!!s.dots} set={dots => set({ dots })} />{d.many && <Check label="가장 작은 값과 큰 값" on={!!s.range} set={range => set({ range })} />}</div>
       </div>
       <div className="chips pad-x" role="group" aria-label="그릴 열">{list.map((c, k) => { const on = ys.includes(c); return <button key={c.name} aria-pressed={on} onClick={() => { const next = on ? ys.filter(y => y !== c) : [...ys, c]; if (next.length) set({ ys: list.filter(y => next.includes(y)).map(y => y.name) }) }}>{!by && <i style={{ background: on ? paint(k) : '#c9ccd3' }} />}{c.name}</button> })}</div>
@@ -204,7 +233,6 @@ export function LineView({ id, s, view }: ViewProps) {
 export function ViolinView({ id, s, view }: ViewProps) {
   const set = useSet(id)
   const t: Table = view.table
-  const size = useSize<HTMLDivElement>()
   const tg = target(t)
   const best = useMemo(() => telling(t), [t])
   const groups = useMemo(() => splitters(t, 30), [t])
@@ -230,7 +258,7 @@ export function ViolinView({ id, s, view }: ViewProps) {
         <Slide label="부드럽게" value={s.wide} min={0.3} max={2} step={0.1} show={x => `${x}배`} onChange={wide => set({ wide })} />
         <div className="looks in"><Check label="상자 겹치기" on={!!s.box} set={box => set({ box })} /></div>
       </div>
-      <Side size={size} min={64} n={d.list.length} names={d.list.map(l => l.name)} y={v.name} range={d.range} label={`${v.name}의 바이올린 그림`}>
+      <Side min={64} n={d.list.length} names={d.list.map(l => l.name)} y={v.name} range={d.range} label={`${v.name}의 바이올린 그림`}>
         {(at, slot, ys) => d.list.map((l, i) => {
           const X = at(i), W = Math.min(90, slot * 0.44), c = g ? shade(g, l.name, l.k) : '#2e86de', top = Math.max(...l.curve)
           const pts = l.curve.map((p, j) => [(p / d.top) * W, ys(d.range[0] + ((d.range[1] - d.range[0]) * j) / 100), p] as const).filter(p => p[2] > top * 0.004)

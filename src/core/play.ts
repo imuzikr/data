@@ -36,3 +36,10 @@ export function inside({ a, b }: Aim, [x0, x1]: [number, number], [y0, y1]: [num
   const lo = Math.max(x0, Math.min(p, q)), hi = Math.min(x1, Math.max(p, q))
   return hi > lo ? [lo, hi] : null
 }
+/** 축의 범위를 되도록 그대로 둔다. 새 범위가 벗어나면 그쪽으로 여유를 두고 넓히고, 많이 작아지면 새로 잡는다. */
+export function hold(old: [number, number], now: [number, number]): [number, number] {
+  const a = old[1] - old[0], b = now[1] - now[0]
+  if (!(a > 0) || !Number.isFinite(a) || b < a * 0.25) return now
+  const room = Math.max(a, b) * 0.4
+  return [now[0] < old[0] - a * 1e-9 ? now[0] - room : old[0], now[1] > old[1] + a * 1e-9 ? now[1] + room : old[1]]
+}

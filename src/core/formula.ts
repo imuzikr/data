@@ -11,8 +11,11 @@ const FN: Record<string, Fn> = {
 }
 const ALIAS: Record<string, string> = { 제곱근: 'sqrt', 절댓값: 'abs', 반올림: 'round', 내림: 'floor', 올림: 'ceil', 로그: 'log10', 최솟값: 'min', 최댓값: 'max', 평균: 'mean', 만약: 'if' }
 
-/** 식을 읽어 행마다 값을 내는 함수로 바꾼다. 코드를 실행하지 않고 정해진 셈만 한다. */
-export function parseFormula(src: string, t: Table): Node {
+/** 식에 모르는 이름이 있을 때. 그 이름으로 슬라이더를 만들 수 있게 알려 준다. */
+export class Unknown extends Error { constructor(public word: string, text: string) { super(text) } }
+
+/** 식을 읽어 행마다 값을 내는 함수로 바꾼다. 코드를 실행하지 않고 정해진 셈만 한다. vars의 값은 계산할 때마다 새로 읽는다. */
+export function parseFormula(src: string, t: Table, vars: Record<string, number> = {}): Node {
   let p = 0
   const names = t.cols.map(c => c.name).sort((a, b) => b.length - a.length)
   const skip = () => { while (/\s/.test(src[p] ?? '')) p++ }
@@ -24,7 +27,9 @@ export function parseFormula(src: string, t: Table): Node {
     throw new Error(`글자 "${v}"로는 계산할 수 없습니다. 숫자 열인지 확인해 주세요.`)
   }
   const math = (f: (...a: number[]) => number, ...n: Node[]): Node => i => { const v = n.map(x => num(x(i))); return v.includes(null) ? null : f(...(v as number[])) }
+  const isVar = (n: string) => Object.hasOwn(vars, n)
   const column = (name: string): Node => {
+    if (isVar(name)) return () => vars[name]
     const c = t.cols.find(c => c.name === name)
     if (!c) throw new Error(`"${name}" 열이 없습니다.`)
     return c.kind === 'num' ? i => (Number.isNaN(c.num[i]) ? null : c.num[i]) : i => cell(c, i) || null
@@ -60,7 +65,7 @@ export function parseFormula(src: string, t: Table): Node {
       return () => s
     }
     if (q === '[') {
-      const hit = names.find(n => src.startsWith(`[${n}]`, p))
+      const hit = [...names, ...Object.keys(vars)].find(n => src.startsWith(`[${n}]`, p))
       const e = src.indexOf(']', p)
       if (!hit && e < 0) throw new Error('열 이름을 닫는 ]가 빠졌습니다.')
       const n = hit ?? src.slice(p + 1, e)
@@ -86,9 +91,11 @@ export function parseFormula(src: string, t: Table): Node {
       return math(FN[f].run, ...a)
     }
     const n = names.find(n => src.startsWith(n, p))
+    if (w && isVar(w) && !(n && n.length > w.length)) { p += w.length; return column(w) }
     if (n) { p += n.length; return column(n) }
     if (w?.toLowerCase() === 'pi' || q === 'π') { p += w?.length ?? 1; return () => Math.PI }
-    throw new Error(q ? `"${w ?? q}"을(를) 이해하지 못했습니다. 열 이름은 아래 단추를 눌러 넣어 주세요.` : '식이 중간에 끝났습니다.')
+    if (w) throw new Unknown(w, `"${w}"을(를) 이해하지 못했습니다.`)
+    throw new Error(q ? `"${q}"을(를) 이해하지 못했습니다.` : '식이 중간에 끝났습니다.')
   }
   const all = or()
   skip()
@@ -98,8 +105,8 @@ export function parseFormula(src: string, t: Table): Node {
 const truthy = (v: Val) => v !== null && v !== false && v !== 0 && v !== ''
 
 /** 결과가 숫자면 숫자 열, 글자나 예/아니요면 범주 열이 된다. */
-export function compute(src: string, name: string, t: Table): { col: Column; empty: number } {
-  const f = parseFormula(src, t)
+export function compute(src: string, name: string, t: Table, vars?: Record<string, number>): { col: Column; empty: number } {
+  const f = parseFormula(src, t, vars)
   const v = Array.from({ length: t.n }, (_, i) => f(i)).map(x => (typeof x === 'number' && !Number.isFinite(x) ? null : x))
   const empty = v.filter(x => x === null).length
   if (v.every(x => x === null || typeof x === 'number')) return { col: numCol(name, v.map(x => (x === null ? NaN : (x as number)))), empty }
