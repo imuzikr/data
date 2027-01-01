@@ -779,6 +779,22 @@ await page.getByRole('button', { name: '가운데와 고리' }).click()
 await says('점 찍어 데이터 만들기', /^점 140개/)
 await close()
 
+// 위젯 목록을 스크롤해도 고정된 분류 이름의 위와 옆으로 지나가는 위젯이 비치지 않는다.
+const leaks = await page.evaluate(async () => {
+  const shelf = document.querySelector('.shelf'), r = shelf.getBoundingClientRect(), out = []
+  for (let y = 7; y < shelf.scrollHeight - shelf.clientHeight; y += 13) {
+    shelf.scrollTop = y
+    await new Promise(requestAnimationFrame)
+    const top = [...shelf.querySelectorAll('h2')].findLast(h => h.getBoundingClientRect().top <= r.top + 1)
+    if (!top) { out.push(`${y}: 고정된 이름 없음`); continue }
+    const low = top.getBoundingClientRect().bottom - 1
+    for (let v = r.top + 1; v < low; v += 3) for (const x of [r.left + 12, r.left + 40, r.left + r.width / 2, r.right - 24]) if (document.elementFromPoint(x, v)?.closest('section > div')) out.push(`${y} ${Math.round(v - r.top)}`)
+  }
+  shelf.scrollTop = 0
+  return out
+})
+assert.deepEqual(leaks, [])
+
 // 어두운 화면을 쓰는 휴대전화에서도 캔버스는 희고, 위젯 단추는 위젯 상자가 열리는 왼쪽에 있다.
 await page.emulateMedia({ colorScheme: 'dark' })
 await page.setViewportSize({ width: 719, height: 330 })
