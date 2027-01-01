@@ -1,7 +1,7 @@
 import type { Graph, Settings } from './engine/types'
-import { SPEC } from './engine/widgets'
+import { freshSettings } from './engine/widgets'
 
-const n = (id: string, type: string, x: number, y: number, s: Settings = {}, title?: string) => ({ id, type, x, y, title, settings: { ...structuredClone(SPEC[type].defaults), ...s } })
+const n = (id: string, type: string, x: number, y: number, s: Settings = {}, title?: string) => ({ id, type, x, y, title, settings: { ...freshSettings(type), ...s } })
 const e = (from: string, out: string, to: string, i = 'data') => ({ id: `${from}.${out}-${to}.${i}`, from, out, to, in: i })
 
 export const EXAMPLES: { name: string; about: string; graph: () => Graph }[] = [
@@ -29,7 +29,7 @@ export const EXAMPLES: { name: string; about: string; graph: () => Graph }[] = [
   {
     name: '학습용과 시험용 나누기', about: '데이터를 7:3으로 나눠, 처음 보는 데이터도 잘 맞히는지 확인합니다.',
     graph: () => ({
-      nodes: [n('d', 'dataset', 0, 150, { id: 'penguins' }), n('i', 'impute', 190, 150), n('a', 'sampler', 380, 150, { stratify: true }), n('m1', 'tree', 600, 0), n('m2', 'knn', 600, 300), n('p', 'predict', 820, 150)],
+      nodes: [n('d', 'dataset', 0, 150, { id: 'penguins' }), n('i', 'impute', 190, 150), n('a', 'sampler', 380, 150), n('m1', 'tree', 600, 0), n('m2', 'knn', 600, 300), n('p', 'predict', 820, 150)],
       edges: [e('d', 'data', 'i'), e('i', 'data', 'a'), e('a', 'sample', 'm1'), e('a', 'sample', 'm2'), e('a', 'rest', 'p'), e('m1', 'model', 'p', 'model'), e('m2', 'model', 'p', 'model')],
     }),
   },

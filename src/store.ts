@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import EngineWorker from './engine/worker?worker&inline'
 import type { FromWorker, GEdge, GNode, Graph, NodeState, Settings, ToWorker } from './engine/types'
-import { SPEC, pairings, whyNot } from './engine/widgets'
+import { freshSettings, SPEC, pairings, whyNot } from './engine/widgets'
 import { uniqueName } from './core/names'
 import { EXAMPLES } from './examples'
 import { allFiles, download, dropFile, loadLocal, putFile, saveLocal, type StoredFile } from './storage'
@@ -152,7 +152,7 @@ function distinct(nodes: GNode[]): GNode[] {
 
 export function addWidget(type: string, x: number, y: number, o: { from?: string; to?: string } = {}) {
   const id = uid()
-  const node: GNode = { id, type, x, y, settings: structuredClone(SPEC[type].defaults) }
+  const node: GNode = { id, type, x, y, settings: freshSettings(type) }
   commit(g => {
     let next: Graph = { ...g, nodes: distinct([...g.nodes, node]) }
     if (o.from) next = link(next, o.from, id) ?? next

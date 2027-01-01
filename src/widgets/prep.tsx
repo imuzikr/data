@@ -1,3 +1,4 @@
+import { roll } from '../engine/widgets'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Dices, Plus, X } from 'lucide-react'
 import { fmt, josa, type Column } from '../core/table'
@@ -38,7 +39,6 @@ function Choices({ label, value, list, onChange, children }: { label: string; va
 export function SamplerView({ id, s, view }: ViewProps) {
   const set = useSet(id)
   const again = s.mode === 'boot' || (s.mode === 'size' && s.replace)
-  const roll = () => 1 + Math.floor(Math.random() * 1e9)
   return (
     <div className="body">
       <Choices label="뽑는 방법" value={s.mode} list={WAYS} onChange={mode => set({ mode })}>{v => (

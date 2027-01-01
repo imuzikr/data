@@ -41,7 +41,7 @@ export const WIDGETS: WidgetSpec[] = [
 
   { type: 'columns', name: '열 선택', en: 'Select Columns', cat: 'transform', hint: '쓸 열을 고르고 맞힐 목표를 정합니다.', inputs: [data()], outputs: [data()], defaults: { roles: {} }, size: [500, 440] },
   { type: 'rows', name: '행 선택', en: 'Select Rows', cat: 'transform', hint: '조건에 맞는 행만 남깁니다.', inputs: [data()], outputs: [data('match', '맞는 데이터'), data('rest', '나머지 데이터')], defaults: { conds: [], any: false, purge: false }, size: [560, 380] },
-  { type: 'sampler', name: '데이터 샘플러', en: 'Data Sampler', cat: 'transform', hint: '행을 무작위로 뽑아 둘로 나눕니다. 학습용과 시험용을 나눌 때 씁니다.', inputs: [data()], outputs: [data('sample', '뽑은 데이터'), data('rest', '나머지 데이터')], defaults: { mode: 'pct', pct: 70, size: 50, replace: false, folds: 10, unused: 1, fixed: true, seed: 42, stratify: false }, size: [470, 480] },
+  { type: 'sampler', name: '데이터 샘플러', en: 'Data Sampler', cat: 'transform', hint: '행을 무작위로 뽑아 둘로 나눕니다. 학습용과 시험용을 나눌 때 씁니다.', inputs: [data()], outputs: [data('sample', '뽑은 데이터'), data('rest', '나머지 데이터')], defaults: { mode: 'pct', pct: 70, size: 50, replace: false, folds: 10, unused: 1, fixed: false, seed: 42, stratify: true }, size: [470, 560] },
   { type: 'merge', name: '데이터 합치기', en: 'Merge Data', cat: 'transform', hint: '두 데이터를 같은 값끼리 맞춰 하나로 합칩니다.', inputs: [data(), data('extra', '추가 데이터')], outputs: [data()], defaults: { mode: 'left', on: [] }, size: [600, 540] },
   { type: 'impute', name: '결측치 처리', en: 'Impute', cat: 'transform', hint: '비어 있는 값을 채우거나 그 행을 뺍니다.', inputs: [data()], outputs: [data()], defaults: { all: 'mean', by: {}, value: {} }, size: [520, 480] },
 
@@ -87,4 +87,11 @@ export function whyNot(from: string, to: string): string {
   const need = [...new Set(b.inputs.map(i => SIGNAL_NAME[i.type]))].join(' 또는 ')
   const give = [...new Set(a.outputs.map(o => SIGNAL_NAME[o.type]))].join(', ')
   return `${b.name}에는 ${josa(need, '이', '가')} 필요한데, ${josa(a.name, '은', '는')} ${josa(give, '을', '를')} 보내요.`
+}
+
+export const roll = () => 1 + Math.floor(Math.random() * 1e9)
+/** 새로 놓는 위젯의 설정. 결과를 고정하지 않는 위젯은 놓을 때마다 다르게 뽑는다. */
+export function freshSettings(type: string): Settings {
+  const s = structuredClone(SPEC[type].defaults)
+  return s.fixed === false ? { ...s, seed: roll() } : s
 }
