@@ -82,22 +82,18 @@ main { flex: 1; display: flex; min-height: 0; }
 .react-flow__handle-left::after { right: 11px; border-radius: 12px 0 0 12px; transform-origin: right; }
 .react-flow__handle-right::after { left: 11px; border-radius: 0 12px 12px 0; transform-origin: left; }
 .react-flow__handle:hover::after, .react-flow__handle.connectingfrom::after, .bead.ok .react-flow__handle::after { scale: 1.35; background: var(--c); }
-/* 연결선은 관이다. 흐를 것이 없으면 속이 비고, 있으면 꽉 찬다. */
-.thread path { fill: none; stroke-linecap: round; } .thread .pipe { stroke-width: 6; opacity: .36; transition: stroke-width .15s; } .thread.on .pipe { stroke-width: 4.5; opacity: 1; }
-.thread .hollow { stroke: #fff; stroke-width: 2.6; pointer-events: none; transition: stroke-width .15s; }
-.thread .stream { stroke: #fff; stroke-width: 2.2; stroke-dasharray: .1 13; opacity: 0; pointer-events: none; }
-.thread.sel .pipe, .react-flow__edge:hover .pipe { stroke-width: 8; } .thread.sel .hollow, .react-flow__edge:hover .hollow { stroke-width: 4; }
-.thread.sel .stream, .thread.run .stream, .react-flow__edge:hover .stream { opacity: .95; stroke-width: 3.4; animation: flow .7s linear infinite; } .thread.run .pipe { stroke-width: 7; }
+/* 연결선은 가는 선 하나와 그 위의 짧은 이름이다. 흐를 것이 없으면 옅어진다. */
+.thread path { fill: none; stroke-linecap: round; } .thread .pipe { stroke-width: 3; opacity: .34; transition: stroke-width .15s; } .thread.on .pipe { opacity: 1; } .thread .rail { stroke: none; pointer-events: none; }
+.thread .stream { stroke: #fff; stroke-width: 2.4; stroke-dasharray: .1 13; opacity: 0; pointer-events: none; }
+.thread.sel .pipe, .react-flow__edge:hover .pipe, .thread.run .pipe { stroke-width: 5.5; }
+.thread.on.sel .stream, .thread.run .stream, .react-flow__edge:hover .thread.on .stream { opacity: .95; animation: flow .7s linear infinite; }
 @keyframes flow { to { stroke-dashoffset: -13.1; } }
+.thread .name { font-size: 12.5px; font-weight: 560; fill: #4a5168; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; cursor: pointer; outline: none; } .thread:not(.on) .name { fill: #7b8296; } .thread .name:hover, .thread .name:focus-visible, .thread.sel .name { fill: var(--ink); font-weight: 680; }
+.flowtip { position: absolute; z-index: 20; pointer-events: none; padding: 5px 10px; border-radius: 9px; background: var(--ink); color: #fff; font-size: 12.5px; white-space: nowrap; } .flowtip b { margin-left: 4px; font-weight: 650; }
 .edge { position: absolute; pointer-events: all; z-index: 1; } .edge.open { z-index: 1000; }
-.cargo { position: relative; display: block; width: 24px; height: 24px; }
-.cargo i { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 8px; background: linear-gradient(#fff, #f3f4f8); color: var(--c); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 70%, #fff), inset 0 -3px 0 color-mix(in srgb, var(--c) 70%, #fff), 0 0 0 2.5px #fff; transition: scale .15s; } .cargo i svg { margin-top: -2px; }
-.cargo.on i { background: linear-gradient(color-mix(in srgb, var(--c) 82%, #fff), var(--c)); color: #fff; box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--c) 72%, #000), 0 0 0 2.5px #fff; } .cargo:hover i, .edge.open .cargo i { scale: 1.16; }
-.cargo span { position: absolute; display: grid; width: max-content; line-height: 1.3; paint-order: stroke; -webkit-text-stroke: 4px #fff; } .cargo:is(.under, .over) span { left: 50%; translate: -50%; text-align: center; } .cargo.under span { top: 27px; } .cargo.over span { bottom: 27px; }
-.cargo:is(.left, .right) span { top: 50%; translate: 0 -50%; } .cargo.right span { left: 30px; text-align: left; } .cargo.left span { right: 30px; text-align: right; } .cargo b { font-size: 12.5px; font-weight: 640; color: var(--ink); } .cargo small { font-size: 12px; font-weight: 500; color: var(--soft); font-variant-numeric: tabular-nums; } .cargo:not(.on) b { color: var(--soft); }
 .pop { position: absolute; top: calc(100% + 7px); left: 50%; translate: -50%; width: max-content; min-width: 168px; padding: 6px; background: #fff; border-radius: 14px; box-shadow: 0 12px 38px #1f254738; }
 .pop.flip { top: auto; bottom: calc(100% + 7px); }
-.pop p { padding: 5px 10px 3px; font-size: 13px; color: var(--soft); }
+.pop p b { color: var(--ink); font-weight: 650; margin-right: 3px; } .pop p { padding: 5px 10px 3px; font-size: 13px; color: var(--soft); }
 .pop button { display: flex; width: 100%; align-items: center; gap: 5px; padding: 8px 10px; border-radius: 9px; font-size: 14px; font-weight: 550; text-align: left; }
 .pop button:hover { background: var(--shelf); } .pop button[aria-pressed=true] { background: #e6f0fc; color: #17599c; }
 .pop small { font-weight: 450; } .pop .del { color: #c2301f; }
@@ -208,4 +204,4 @@ output { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums
 .centers { border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; width: 100%; } .centers th, .centers td { padding: 7px 10px; border-bottom: 1px solid #eef0f3; text-align: right; white-space: nowrap; } .centers th { font-weight: 620; } .centers th:first-child { text-align: left; } .centers th i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; } .centers small { color: var(--soft); }
 .curve { fill: none; stroke: var(--ink); stroke-width: 2.5; } details summary { cursor: pointer; font-weight: 600; font-size: 14.5px; padding: 4px 0 10px; }
 .controls > .more { align-self: flex-end; }
-.ball > img.ds-widget { position: relative; z-index: 2; pointer-events: none; } .edge.open .cargo span { visibility: hidden; }
+.ball > img.ds-widget { position: relative; z-index: 2; pointer-events: none; }

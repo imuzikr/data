@@ -3,14 +3,10 @@ import {
   Background, BackgroundVariant, BaseEdge, EdgeLabelRenderer, Handle, Position, ReactFlow, SelectionMode, getBezierPath, useConnection, useReactFlow,
   type ConnectionLineComponentProps, type Edge, type EdgeProps, type Node, type NodeProps,
 } from '@xyflow/react'
-import { Award, Hand, Maximize, Minus, MousePointer2, Plus, Rows3, Shapes, Sparkles, Trash2 } from 'lucide-react'
-import type { Signal } from '../engine/types'
+import { Hand, Maximize, Minus, MousePointer2, Plus, Trash2 } from 'lucide-react'
 import { SPEC, emptyHint, pairings } from '../engine/widgets'
 import { addWidget, canConnect, connect, duplicate, moveNodes, openWindow, removeItems, rewire, useStore } from '../store'
 import { COLOR, Tile } from './icons'
-
-/** 연결선을 타고 흐르는 것의 그림. */
-const CARGO: Record<Signal, typeof Rows3> = { data: Rows3, learner: Shapes, model: Sparkles, eval: Award }
 
 type BeadNode = Node<{ type: string; title?: string }, 'bead'>
 
@@ -38,18 +34,6 @@ const Bead = memo(({ id, data, selected, dragging }: NodeProps<BeadNode>) => {
   )
 })
 
-const wide = (s: string) => [...s].reduce((w, c) => w + (c > '\u1100' ? 12 : c === ' ' ? 3.5 : 7.5), 0)
-
-/** 이름표를 구슬의 어느 쪽에 적을지 정한다. 선을 덮지 않는 쪽 가운데 위젯과 가장 덜 겹치는 곳을 고른다. */
-function place(x: number, y: number, dy: number, w: number, beads: { x: number; y: number }[]) {
-  const spots = dy < 50 ? [['under', x - w / 2, y + 15], ['over', x - w / 2, y - 48]] as const : [['right', x + 17, y - 17], ['left', x - 17 - w, y - 17]] as const
-  const clash = (l: number, t: number) => beads.reduce((sum, b) => {
-    const hit = (bx: number, by: number, bw: number, bh: number) => Math.max(0, Math.min(l + w, bx + bw) - Math.max(l, bx)) * Math.max(0, Math.min(t + 34, by + bh) - Math.max(t, by))
-    return sum + hit(b.x + 12, b.y, 96, 66) + hit(b.x + 8, b.y + 70, 104, 42)
-  }, 0)
-  return spots.reduce((best, s) => (clash(s[1], s[2]) < clash(best[1], best[2]) ? s : best))[0]
-}
-
 const Thread = memo((p: EdgeProps<Edge<{ from: string; to: string; out: string; in: string }>>) => {
   const d = p.data!
   const open = useStore(s => s.edgeOpen === p.id)
@@ -62,13 +46,11 @@ const Thread = memo((p: EdgeProps<Edge<{ from: string; to: string; out: string; 
   const all = pairings(d.from, d.to)
   const out = a.outputs.find(o => o.id === d.out)!, inp = b.inputs.find(i => i.id === d.in)!
   const label = out.type === 'data' && ['test', 'extra'].includes(inp.id) ? inp.label : out.label
-  // 데이터가 한 가지뿐인 연결은 이름표를 달지 않아 화면을 깨끗하게 둔다.
-  const named = out.type !== 'data' || ['test', 'extra'].includes(inp.id) || a.outputs.filter(o => o.type === 'data').length > 1
   const note = full ? amount : from === 'done' ? emptyHint(d.from, d.out) : from === 'error' ? '앞 위젯을 확인해 주세요' : from === 'running' ? '계산 중' : '앞 위젯을 기다려요'
-  const Cargo = CARGO[out.type]
-  // 글이 선을 가리지 않도록, 기울어진 선에서는 비어 있는 쪽으로 비켜 적는다.
-  const beads = useStore(s => s.nodes)
-  const side = useMemo(() => place(x, y, Math.abs(p.targetY - p.sourceY), Math.max(wide(label), wide(note)), beads), [x, y, p.targetY, p.sourceY, label, note, beads])
+  // 이름은 선을 따라 쓴다. 왼쪽으로 가는 선에서는 거꾸로 뒤집히지 않게 반대 방향의 길을 쓴다.
+  const rail = p.targetX >= p.sourceX ? path : getBezierPath({ sourceX: p.targetX, sourceY: p.targetY, sourcePosition: p.targetPosition, targetX: p.sourceX, targetY: p.sourceY, targetPosition: p.sourcePosition, curvature: 0.35 })[0]
+  const toggle = () => useStore.setState({ edgeOpen: open ? null : p.id })
+  const [over, setOver] = useState(false)
   const stroke = { stroke: `url(#g${p.id})` }
   const [flip, setFlip] = useState(false)
   const pop = useRef<HTMLDivElement>(null)
@@ -80,21 +62,21 @@ const Thread = memo((p: EdgeProps<Edge<{ from: string; to: string; out: string; 
           <stop offset="0.1" stopColor={COLOR[a.cat]} /><stop offset="0.9" stopColor={COLOR[b.cat]} />
         </linearGradient>
       </defs>
-      <g className={`thread ${full ? 'on' : ''} ${running ? 'run' : ''} ${p.selected || open ? 'sel' : ''}`}>
+      <g className={`thread ${full ? 'on' : ''} ${running ? 'run' : ''} ${p.selected || open ? 'sel' : ''}`} onPointerEnter={e => setOver(e.pointerType === 'mouse')} onPointerLeave={() => setOver(false)}>
         <BaseEdge path={path} interactionWidth={26} className="pipe" style={stroke} />
-        <path d={path} className={full ? 'stream' : 'hollow'} />
+        <path d={path} className="stream" />
+        <path id={`r${p.id}`} d={rail} className="rail" />
+        <text className="name" dy="-8" role="button" tabIndex={0} aria-expanded={open} aria-label={`${label}, ${note}`}
+          onClick={e => { e.stopPropagation(); toggle() }} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); toggle() } }}>
+          <textPath href={`#r${p.id}`} startOffset="50%" textAnchor="middle">{label}</textPath>
+        </text>
       </g>
       <EdgeLabelRenderer>
+        {over && !open && <div className="flowtip" style={{ transform: `translate(-50%, 14px) translate(${x}px, ${y}px)` }}>{label} <b>{note}</b></div>}
         <div className={`edge ${open ? 'open' : ''} nodrag nopan`} style={{ transform: `translate(-50%, -50%) translate(${x}px, ${y}px)` }}>
-          {(named || open) && (
-            <button className={`cargo ${full ? 'on' : ''} ${side}`} style={{ '--c': COLOR[a.cat] } as React.CSSProperties} aria-expanded={open} aria-label={`${label}, ${note}`} onClick={() => useStore.setState({ edgeOpen: open ? null : p.id })}>
-              <i><Cargo size={13} strokeWidth={2.4} /></i>
-              <span><b>{label}</b><small>{note}</small></span>
-            </button>
-          )}
           {open && (
             <div className={flip ? 'pop flip' : 'pop'} ref={pop}>
-              {all.length > 1 && <p>무엇을 보낼까요?</p>}
+              <p><b>{label}</b> {note}</p>
               {all.length > 1 && all.map(q => (
                 <button key={q.out.id + q.in.id} aria-pressed={q.out.id === d.out && q.in.id === d.in} onClick={() => rewire(p.id, q.out.id, q.in.id)}>
                   {q.out.label}{b.inputs.filter(i => i.type === q.in.type).length > 1 && <small> → {q.in.label}</small>}
