@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { SlidersHorizontal } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Hand, Maximize, Minus, Plus, SlidersHorizontal, SquareDashedMousePointer } from 'lucide-react'
 import { cell, features, fmt, target, type Column, type Table } from '../core/table'
 import { extent, linreg, mean, present, quantile, rng, sd, ticks } from '../core/stats'
 import { Check, Legend, Pick, byName, cats, names, nums, paint, ramp, telling, useSet, useSize, type ViewProps } from './parts'
@@ -40,6 +40,40 @@ function useLive(s: ViewProps['s'], save: (p: ViewProps['s']) => void) {
   return [{ ...s, ...live }, tweak] as const
 }
 
+type Span = [number, number]
+/** 화면의 한 점을 붙든 채 k배로 좁히거나 넓히고 by만큼 민다. 전체 범위 밖으로는 나가지 않는다. */
+function squeeze(now: Span, full: Span, k: number, at: number, by = 0): Span {
+  const most = full[1] - full[0], len = Math.min(most, Math.max(most / 50, (now[1] - now[0]) * k))
+  const lo = now[0] + (now[1] - now[0]) * at - len * at - len * by
+  const a = Math.min(full[1] - len, Math.max(full[0], lo))
+  return [a, a + len]
+}
+
+const RGB = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
+/** 자리마다 가까운 점들이 어느 범주에 몰려 있는지 계산해 작은 그림으로 만든다. 뚜렷할수록 진하다. */
+function regions(x: Column, y: Column, color: Column, full: [Span, Span], view: [Span, Span]) {
+  const W = 72, H = 48, K = color.cats.length
+  const all = Array.from({ length: x.num.length }, (_, i) => i).filter(i => !Number.isNaN(x.num[i] + y.num[i] + color.num[i]))
+  const step = Math.max(1, all.length / 1500), rows = Array.from({ length: Math.min(all.length, 1500) }, (_, i) => all[Math.floor(i * step)])
+  const ux = (v: number) => (v - full[0][0]) / (full[0][1] - full[0][0]), uy = (v: number) => (v - full[1][0]) / (full[1][1] - full[1][0])
+  const px = rows.map(i => ux(x.num[i])), py = rows.map(i => uy(y.num[i])), pc = rows.map(i => color.num[i])
+  const img = new ImageData(W, H), rgb = color.cats.map((_, k) => RGB(paint(k))), w = new Float64Array(K)
+  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
+    const a = ux(view[0][0] + ((c + 0.5) / W) * (view[0][1] - view[0][0])), b = uy(view[1][1] - ((r + 0.5) / H) * (view[1][1] - view[1][0]))
+    w.fill(0)
+    for (let i = 0; i < px.length; i++) { const q = (px[i] - a) ** 2 + (py[i] - b) ** 2 + 0.0016; w[pc[i]] += 1 / (q * q) }
+    let one = 0, sum = 0
+    for (let k = 0; k < K; k++) { sum += w[k]; if (w[k] > w[one]) one = k }
+    let two = 0
+    for (let k = 0; k < K; k++) if (k !== one && w[k] > two) two = w[k]
+    img.data.set([...rgb[one], sum ? 18 + 62 * ((w[one] - two) / sum) : 0], (r * W + c) * 4)
+  }
+  const c = document.createElement('canvas')
+  c.width = W; c.height = H
+  c.getContext('2d')!.putImageData(img, 0, 0)
+  return c
+}
+
 const Tune = ({ label, value, min, max, step, show, onChange }: { label: string; value: number; min: number; max: number; step: number; show: string; onChange: (v: number) => void }) => (
   <label className="tune"><span>{label}</span><input type="range" aria-label={label} min={min} max={max} step={step} value={value} onChange={e => onChange(+e.target.value)} /><output>{show}</output></label>
 )
@@ -66,10 +100,15 @@ export function ScatterView({ id, s, view }: ViewProps) {
   const pt: number = look.pt ?? (t.n > 5000 ? 2.5 : t.n > 1000 ? 3.5 : 5), alpha: number = look.alpha ?? (t.n > 5000 ? 50 : 80)
   // 예전 작업 파일에는 켜고 끄는 값만 들어 있다.
   const jitter: number = look.jitter === true ? 2 : look.jitter || 0
+  // 확대한 범위는 그 축을 보는 동안만 쓰고 저장하지 않는다.
+  const axes = `${cx?.name}|${cy?.name}`
+  const [zoomed, setZoomed] = useState<{ axes: string; x: Span; y: Span } | null>(null)
+  const zoom = zoomed?.axes === axes ? zoomed : null
+  const [hand, setHand] = useState(false)
   const d = useMemo(() => {
     if (!cx || !cy || w < 120 || h < 120) return null
     const ax = extent(cx.num), ay = extent(cy.num), j = jitter / 100
-    const ex = roomy(ax, 0.05 + j), ey = roomy(ay, 0.05 + j)
+    const full: [Span, Span] = [roomy(ax, 0.05 + j), roomy(ay, 0.05 + j)], ex = zoom?.x ?? full[0], ey = zoom?.y ?? full[1]
     const xs = (v: number) => pad.l + ((v - ex[0]) / (ex[1] - ex[0])) * (w - pad.l - pad.r)
     const ys = (v: number) => h - pad.b - ((v - ey[0]) / (ey[1] - ey[0])) * (h - pad.t - pad.b)
     const px = new Float32Array(t.n), py = new Float32Array(t.n)
@@ -79,10 +118,35 @@ export function ScatterView({ id, s, view }: ViewProps) {
     for (let i = 0; i < t.n; i++) {
       px[i] = xs(cx.num[i]); py[i] = ys(cy.num[i])
       if (j) { const q = rng(t.ids[i] * 7919 + 1), a = q() * 6.2832, m = Math.sqrt(q()); px[i] += rx * m * Math.cos(a); py[i] += ry * m * Math.sin(a) }
-      if (!Number.isNaN(px[i]) && !Number.isNaN(py[i])) ok.push(i)
+      // 확대해서 화면 밖으로 나간 점은 그리지도 고르지도 않는다.
+      if (px[i] >= pad.l - 0.5 && px[i] <= w - pad.r + 0.5 && py[i] >= pad.t - 0.5 && py[i] <= h - pad.b + 0.5) ok.push(i)
     }
-    return { ex, ey, xs, ys, px, py, ok, xt: ticks(ex[0], ex[1], w / 90), yt: ticks(ey[0], ey[1], h / 60) }
-  }, [cx, cy, w, h, t, jitter])
+    return { full, ex, ey, xs, ys, px, py, ok, xt: ticks(ex[0], ex[1], w / 90), yt: ticks(ey[0], ey[1], h / 60) }
+  }, [cx, cy, w, h, t, jitter, zoom])
+  const gone = useMemo(() => (cx && cy ? Array.from(cx.num).filter((v, i) => Number.isNaN(v + cy.num[i])).length : 0), [cx, cy])
+  const tint = useMemo(() => (s.areas && d && cx && cy && color?.kind === 'cat' ? regions(cx, cy, color, d.full, [d.ex, d.ey]) : null), [s.areas, d, cx, cy, color])
+  const now = useRef({ d, w, h, axes })
+  now.current = { d, w, h, axes }
+  const move = useCallback((k: number, x: number, y: number, dx = 0, dy = 0) => {
+    const { d, w, h, axes } = now.current
+    if (!d) return
+    const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b
+    const nx = squeeze(d.ex, d.full[0], k, (x - pad.l) / pw, dx / pw), ny = squeeze(d.ey, d.full[1], k, (h - pad.b - y) / ph, -dy / ph)
+    const whole = nx[1] - nx[0] > (d.full[0][1] - d.full[0][0]) * 0.999
+    setZoomed(whole ? null : { axes, x: nx, y: ny })
+    setTip(null)
+  }, [])
+  // 리액트의 휠 이벤트는 기본 동작을 막을 수 없어 직접 건다.
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const wheel = (e: WheelEvent) => { e.preventDefault(); const q = el.getBoundingClientRect(); move(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * (e.ctrlKey ? 0.012 : 0.004)), e.clientX - q.left, e.clientY - q.top) }
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => el.removeEventListener('wheel', wheel)
+  }, [move, ref, !cx || !cy])
+  const fingers = useRef(new Map<number, { x: number; y: number }>())
+  const act = useRef<'' | 'pick' | 'pan' | 'pinch'>('')
+
   const lines = useMemo(() => {
     if (!s.line || !cx || !cy) return []
     const ok = Array.from({ length: t.n }, (_, i) => i).filter(i => !Number.isNaN(cx.num[i]) && !Number.isNaN(cy.num[i]))
@@ -97,6 +161,9 @@ export function ScatterView({ id, s, view }: ViewProps) {
     c.width = w * k; c.height = h * k
     const g = c.getContext('2d')!
     g.scale(k, k)
+    g.beginPath(); g.rect(pad.l, pad.t, w - pad.l - pad.r, h - pad.t - pad.b)
+    if (zoom) g.clip()
+    if (tint) { g.imageSmoothingQuality = 'high'; g.drawImage(tint, pad.l, pad.t, w - pad.l - pad.r, h - pad.t - pad.b) }
     const sel = new Set<number>(s.sel)
     const range = color?.kind === 'num' ? extent(color.num) : null
     const sr = size ? extent(size.num) : null
@@ -123,7 +190,7 @@ export function ScatterView({ id, s, view }: ViewProps) {
       g.globalAlpha = 1; g.font = '600 12px "Pretendard Variable", sans-serif'; g.textBaseline = 'middle'
       for (const i of who.slice(0, 200)) { const s = cell(label, i); g.lineWidth = 3.5; g.strokeStyle = '#fff'; g.strokeText(s, d.px[i] + radius(i) + 4, d.py[i]); g.fillStyle = '#1f2547'; g.fillText(s, d.px[i] + radius(i) + 4, d.py[i]) }
     }
-  }, [d, color, size, shape, label, s.sel, focus, t, w, h, pt, alpha])
+  }, [d, color, size, shape, label, s.sel, focus, t, w, h, pt, alpha, tint, zoom])
   if (!cx || !cy) return <div className="empty"><p>숫자로 된 열이 두 개 이상 있어야 그릴 수 있어요.</p></div>
   const at = (e: React.PointerEvent) => { const r = ref.current!.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] as const }
   return (
@@ -141,7 +208,9 @@ export function ScatterView({ id, s, view }: ViewProps) {
         <Tune label="불투명도" min={5} max={100} step={5} value={alpha} show={`${alpha}%`} onChange={alpha => tweak({ alpha })} />
         <Tune label="흩뿌리기" min={0} max={10} step={0.5} value={jitter} show={jitter ? `${jitter}%` : '끔'} onChange={jitter => tweak({ jitter })} />
         <div className="ticks"><Check label="추세선" on={!!s.line} set={line => set({ line })} />
-          {color?.kind === 'cat' && <Check label="범주마다 따로" on={!!s.each} off={!s.line} set={each => set({ each })} />}</div>
+          {color?.kind === 'cat' && <Check label="범주마다 따로" on={!!s.each} off={!s.line} set={each => set({ each })} />}
+          {color?.kind === 'cat' && <Check label="색 영역" on={!!s.areas} set={areas => set({ areas })} />}</div>
+        {s.areas && color?.kind === 'cat' && <p>진한 곳일수록 한 범주의 점이 뚜렷하게 몰려 있어요.</p>}
         <div className="picks">
           <Pick label="크기 변수" value={size?.name ?? ''} none="모두 같게" options={list.map(c => c.name)} onChange={size => set({ size })} />
           <Pick label="모양 변수" value={shape?.name ?? ''} none="모두 동그라미" options={names(t, shapeable)} onChange={shape => set({ shape })} />
@@ -152,21 +221,52 @@ export function ScatterView({ id, s, view }: ViewProps) {
       </div>}
       <div className="pane">
       {more && label && !s.sel.length && d && d.ok.length > 80 && <p className="hint">점이 많아서, 끌어서 고른 점에만 이름표를 붙입니다.</p>}
+<div className="pane-top"><div>
       {color?.kind === 'cat' && color !== shape && <Legend col={color} on={setFocus} off={focus} />}
       {shape && <ul className="legend">{shape.cats.map((c, k) => <li key={c}><svg width="14" height="14" viewBox="-7 -7 14 14"><path d={SHAPES[k](4.8)} fill={shape === color ? paint(k) : '#636a80'} /></svg>{c}</li>)}</ul>}
       {color?.kind === 'num' && <div className="scale"><span>{fmt(extent(color.num)[0])}</span><i style={{ background: `linear-gradient(90deg, ${ramp(0)}, ${ramp(1)})` }} /><span>{fmt(extent(color.num)[1])}</span></div>}
+      </div><div className="lens" role="group" aria-label="그래프 확대">
+        <button aria-label="끌어서 고르기" title="끌어서 점 고르기" aria-pressed={!hand} onClick={() => setHand(false)}><SquareDashedMousePointer size={16} /></button>
+        <button aria-label="끌어서 옮기기" title="끌어서 그래프 옮기기" aria-pressed={hand} onClick={() => setHand(true)}><Hand size={16} /></button>
+        <button aria-label="그래프 확대" title="확대 (휠이나 두 손가락으로도 됩니다)" onClick={() => move(1 / 1.5, (pad.l + w - pad.r) / 2, (pad.t + h - pad.b) / 2)}><Plus size={16} /></button>
+        <button aria-label="그래프 축소" title="축소" disabled={!zoom} onClick={() => move(1.5, (pad.l + w - pad.r) / 2, (pad.t + h - pad.b) / 2)}><Minus size={16} /></button>
+        <button aria-label="그래프 전체 보기" title="전체 보기" disabled={!zoom} onClick={() => setZoomed(null)}><Maximize size={15} /></button>
+      </div></div>
       <div className="plot" ref={ref}
-        onPointerDown={e => { if (e.button || !d) return; e.currentTarget.setPointerCapture(e.pointerId); const [x, y] = at(e); setBox([x, y, x, y]); setTip(null) }}
+        style={{ cursor: hand ? 'grab' : undefined }} onContextMenu={e => e.preventDefault()}
+        onPointerDown={e => {
+          if (!d) return
+          e.currentTarget.setPointerCapture(e.pointerId)
+          const [x, y] = at(e)
+          fingers.current.set(e.pointerId, { x, y })
+          setTip(null)
+          // 두 손가락이 닿으면 고르던 것을 그만두고 확대로 바꾼다. 손을 모두 뗄 때까지 고르기로 돌아가지 않는다.
+          if (fingers.current.size > 1) { act.current = 'pinch'; setBox(null) }
+          else if (hand || e.button) act.current = 'pan'
+          else { act.current = 'pick'; setBox([x, y, x, y]) }
+        }}
         onPointerMove={e => {
           if (!d) return
           const [x, y] = at(e)
+          const was = fingers.current.get(e.pointerId)
+          if (was && act.current === 'pan') { fingers.current.set(e.pointerId, { x, y }); return move(1, x, y, x - was.x, y - was.y) }
+          if (was && act.current === 'pinch') {
+            const rest = [...fingers.current].find(([k]) => k !== e.pointerId)?.[1]
+            fingers.current.set(e.pointerId, { x, y })
+            if (!rest) return
+            const gap = (q: { x: number; y: number }) => Math.max(20, Math.hypot(q.x - rest.x, q.y - rest.y))
+            return move(gap(was) / gap({ x, y }), (x + rest.x) / 2, (y + rest.y) / 2, (x - was.x) / 2, (y - was.y) / 2)
+          }
           if (box) return setBox([box[0], box[1], x, y])
           let bi = -1, bd = 144
           for (const i of d.ok) { const q = (d.px[i] - x) ** 2 + (d.py[i] - y) ** 2; if (q < bd) { bd = q; bi = i } }
           setTip(bi < 0 ? null : { x: d.px[bi], y: d.py[bi], i: bi })
         }}
         onPointerUp={e => {
-          if (!box || !d) return
+          fingers.current.delete(e.pointerId)
+          const did = act.current
+          if (!fingers.current.size) act.current = ''
+          if (did !== 'pick' || !box || !d) return
           const [x0, x1] = [Math.min(box[0], box[2]), Math.max(box[0], box[2])], [y0, y1] = [Math.min(box[1], box[3]), Math.max(box[1], box[3])]
           setBox(null)
           const small = x1 - x0 < 5 && y1 - y0 < 5
@@ -180,7 +280,7 @@ export function ScatterView({ id, s, view }: ViewProps) {
           const next = tap && hit.length && s.sel.includes(hit[0]) ? s.sel.filter((v: number) => v !== hit[0]) : e.shiftKey || (tap && hit.length) ? [...new Set([...s.sel, ...hit])] : hit
           if (next.length || s.sel.length) set({ sel: next })
         }}
-        onPointerCancel={() => setBox(null)} onPointerLeave={() => setTip(null)}>
+        onPointerCancel={e => { fingers.current.delete(e.pointerId); if (!fingers.current.size) act.current = ''; setBox(null) }} onPointerLeave={() => setTip(null)}>
         {d && <svg width={w} height={h} aria-label={`${cx.name}과 ${cy.name}의 산점도`} role="img"><Axes w={w} h={h} x={cx.name} y={cy.name} {...d} /></svg>}
         <canvas ref={canvas} style={{ width: w, height: h }} />
         <svg width={w} height={h} className="over">
@@ -197,8 +297,8 @@ export function ScatterView({ id, s, view }: ViewProps) {
         </div>}
       </div>
       </div></div>
-      <footer>{s.sel.length ? <><b>{s.sel.length.toLocaleString()}개 선택</b><button onClick={() => set({ sel: [] })}>선택 지우기</button></> : <><span className="by-mouse">끌어서 점을 고르면 다음 위젯으로 보낼 수 있어요. Shift를 누르면 더해집니다.</span><span className="by-touch">끌거나 눌러서 점을 골라 보세요.</span></>}
-        {d && d.ok.length < t.n && <span>비어 있는 값이 있는 {t.n - d.ok.length}행은 뺐어요.</span>}</footer>
+      <footer>{s.sel.length ? <><b>{s.sel.length.toLocaleString()}개 선택</b><button onClick={() => set({ sel: [] })}>선택 지우기</button></> : <><span className="by-mouse">끌어서 점을 고르면 다음 위젯으로 보낼 수 있어요. Shift를 누르면 더해집니다.</span><span className="by-touch">끌거나 눌러서 점을 고르고, 두 손가락으로 확대하세요.</span></>}
+        {gone > 0 && <span>비어 있는 값이 있는 {gone}행은 뺐어요.</span>}</footer>
     </div>
   )
 }
