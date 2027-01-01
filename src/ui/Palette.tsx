@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useReactFlow } from '@xyflow/react'
-import { ChevronDown, Search, Shapes, X } from 'lucide-react'
+import { ChevronDown, PanelLeftClose, Search, Shapes, X } from 'lucide-react'
 import { CATEGORIES, WIDGETS, type WidgetSpec } from '../engine/widgets'
 import { addWidget, useStore } from '../store'
 import { loadFolded, saveFolded } from '../storage'
@@ -32,10 +32,11 @@ export function Palette() {
   return (
     <>
       <button className="palette-open" onClick={() => setOpen(true)}><Shapes size={20} />위젯</button>
-      <aside className={open ? 'palette open' : 'palette'} aria-label="위젯 상자">
-        <label className="search"><Search size={17} /><input value={q} onChange={e => setQ(e.target.value)} placeholder="위젯 찾기" aria-label="위젯 찾기" />
-          {open && <button onClick={() => setOpen(false)} aria-label="닫기"><X size={18} /></button>}
-        </label>
+      {open && <div className="palette-back" onClick={() => setOpen(false)} />}
+      <aside className={open ? 'palette open' : 'palette'} aria-label="위젯 상자" onKeyDown={e => { if (e.key === 'Escape') setOpen(false) }}>
+        <div className="palette-top"><label className="search"><Search size={17} /><input value={q} onChange={e => setQ(e.target.value)} placeholder="위젯 찾기" aria-label="위젯 찾기" />
+          {q && <button onClick={() => setQ('')} aria-label="검색어 지우기"><X size={16} /></button>}
+        </label><button className="palette-close" onClick={() => setOpen(false)} aria-label="위젯 목록 닫기"><PanelLeftClose size={19} />닫기</button></div>
         <div className="shelf">
           {CATEGORIES.map(c => {
             const items = found.filter(w => w.cat === c.id)
