@@ -43,7 +43,7 @@ src/ml        부호화, 모델 8종, k-평균, 주성분 분석, 평가 지표
 src/engine    위젯 목록과 연결 규칙, 바뀐 곳만 다시 계산하는 엔진(Web Worker)
 src/widgets   위젯 창의 화면
 src/ui        캔버스, 위젯 상자, 창
-src/widget-kit 위젯 그림(위젯 키트 v4). 같은 이름의 파일로 덮어쓰면 그림이 바뀝니다. 키트에 없던 그림 열두 개는 tools/draw_widgets.py로 그렸습니다
+src/widget-kit 위젯 그림(위젯 키트 v5). 같은 이름의 파일로 덮어쓰면 그림이 바뀝니다
 src/store.ts  작업 상태, 되돌리기, 저장
 ```
 

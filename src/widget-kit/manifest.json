@@ -278,5 +278,125 @@
     "small": "small/pca.webp",
     "waitingCanvas": "waiting/webp/pca.webp",
     "waitingSmall": "waiting/small/pca.webp"
+  },
+  "columnstats": {
+    "name": "열 통계",
+    "category": "데이터",
+    "color": "#EF8E1B",
+    "englishName": "Column Statistics",
+    "canvas": "webp/columnstats.webp",
+    "small": "small/columnstats.webp",
+    "waitingCanvas": "waiting/webp/columnstats.webp",
+    "waitingSmall": "waiting/small/columnstats.webp"
+  },
+  "encode": {
+    "name": "범주를 숫자로",
+    "category": "변환",
+    "color": "#DD4F78",
+    "englishName": "Categorical Encoding",
+    "canvas": "webp/encode.webp",
+    "small": "small/encode.webp",
+    "waitingCanvas": "waiting/webp/encode.webp",
+    "waitingSmall": "waiting/small/encode.webp"
+  },
+  "discretize": {
+    "name": "구간 나누기",
+    "category": "변환",
+    "color": "#DD4F78",
+    "englishName": "Discretize",
+    "canvas": "webp/discretize.webp",
+    "small": "small/discretize.webp",
+    "waitingCanvas": "waiting/webp/discretize.webp",
+    "waitingSmall": "waiting/small/discretize.webp"
+  },
+  "groupby": {
+    "name": "묶어서 계산",
+    "category": "변환",
+    "color": "#DD4F78",
+    "englishName": "Group By",
+    "canvas": "webp/groupby.webp",
+    "small": "small/groupby.webp",
+    "waitingCanvas": "waiting/webp/groupby.webp",
+    "waitingSmall": "waiting/small/groupby.webp"
+  },
+  "formula": {
+    "name": "계산 열 만들기",
+    "category": "변환",
+    "color": "#DD4F78",
+    "englishName": "Calculated Column",
+    "canvas": "webp/formula.webp",
+    "small": "small/formula.webp",
+    "waitingCanvas": "waiting/webp/formula.webp",
+    "waitingSmall": "waiting/small/formula.webp"
+  },
+  "bar": {
+    "name": "막대그래프",
+    "category": "시각화",
+    "color": "#2E86DE",
+    "englishName": "Bar Chart",
+    "canvas": "webp/bar.webp",
+    "small": "small/bar.webp",
+    "waitingCanvas": "waiting/webp/bar.webp",
+    "waitingSmall": "waiting/small/bar.webp"
+  },
+  "line": {
+    "name": "꺾은선그래프",
+    "category": "시각화",
+    "color": "#2E86DE",
+    "englishName": "Line Chart",
+    "canvas": "webp/line.webp",
+    "small": "small/line.webp",
+    "waitingCanvas": "waiting/webp/line.webp",
+    "waitingSmall": "waiting/small/line.webp"
+  },
+  "heatmap": {
+    "name": "히트맵",
+    "category": "시각화",
+    "color": "#2E86DE",
+    "englishName": "Heatmap",
+    "canvas": "webp/heatmap.webp",
+    "small": "small/heatmap.webp",
+    "waitingCanvas": "waiting/webp/heatmap.webp",
+    "waitingSmall": "waiting/small/heatmap.webp"
+  },
+  "violin": {
+    "name": "바이올린 그림",
+    "category": "시각화",
+    "color": "#2E86DE",
+    "englishName": "Violin Plot",
+    "canvas": "webp/violin.webp",
+    "small": "small/violin.webp",
+    "waitingCanvas": "waiting/webp/violin.webp",
+    "waitingSmall": "waiting/small/violin.webp"
+  },
+  "silhouette": {
+    "name": "실루엣 그림",
+    "category": "시각화",
+    "color": "#2E86DE",
+    "englishName": "Silhouette Plot",
+    "canvas": "webp/silhouette.webp",
+    "small": "small/silhouette.webp",
+    "waitingCanvas": "waiting/webp/silhouette.webp",
+    "waitingSmall": "waiting/small/silhouette.webp"
+  },
+  "roc": {
+    "name": "ROC 곡선",
+    "category": "평가",
+    "color": "#1F9A7C",
+    "englishName": "ROC Curve",
+    "canvas": "webp/roc.webp",
+    "small": "small/roc.webp",
+    "waitingCanvas": "waiting/webp/roc.webp",
+    "waitingSmall": "waiting/small/roc.webp"
+  },
+  "importance": {
+    "name": "속성 중요도",
+    "category": "평가",
+    "color": "#1F9A7C",
+    "englishName": "Feature Importance",
+    "canvas": "webp/importance.webp",
+    "small": "small/importance.webp",
+    "waitingCanvas": "waiting/webp/importance.webp",
+    "waitingSmall": "waiting/small/importance.webp"
   }
 }
