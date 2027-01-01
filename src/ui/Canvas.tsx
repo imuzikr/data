@@ -1,15 +1,16 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Background, BackgroundVariant, BaseEdge, EdgeLabelRenderer, Handle, Position, ReactFlow, SelectionMode, getBezierPath, useConnection, useReactFlow,
+  Background, BackgroundVariant, BaseEdge, EdgeLabelRenderer, Handle, Position, ReactFlow, SelectionMode, ViewportPortal, getBezierPath, useConnection, useReactFlow,
   type ConnectionLineComponentProps, type Edge, type EdgeProps, type Node, type NodeProps,
 } from '@xyflow/react'
-import { Hand, Maximize, Minus, MousePointer2, Plus, Settings2, StickyNote, Trash2 } from 'lucide-react'
+import { Hand, Maximize, Minus, MousePointer2, MoveUpRight, Plus, Settings2, StickyNote, Trash2 } from 'lucide-react'
 import { SPEC, emptyHint, pairings } from '../engine/widgets'
-import { NOTE, type NoteKind } from '../core/notes'
-import { addNote, addWidget, canConnect, connect, duplicate, moveNodes, openWindow, removeItems, rename, rewire, useStore } from '../store'
+import { isMark, NOTE, PICKS, STAMP, type Pick } from '../core/notes'
+import { areaOf, arrowPath, carried, FOLD, folding, holds, inside, spanned, tether, type Point, type Rect } from '../core/noteLayout'
+import { addMark, addNote, addWidget, attach, canConnect, connect, duplicate, editNote, fresh, moveNodes, openWindow, removeItems, rename, rewire, toast, useStore } from '../store'
 import { COLOR, Tile } from './icons'
-import { NodeMenu, type NodeMenuAt } from './NodeMenu'
-import NoteView, { NotePicks, type NoteNode } from './Notes'
+import { NodeMenu, type NodeActs, type NodeMenuAt } from './NodeMenu'
+import NoteView, { MarkView, NotePicks, preset, type NoteNode } from './Notes'
 
 type BeadNode = Node<{ type: string; title?: string }, 'bead'>
 type AnyNode = BeadNode | NoteNode
@@ -123,12 +124,32 @@ function Loose({ fromX, fromY, toX, toY, fromPosition, toPosition, fromNode, con
   return <g><path d={path} fill="none" stroke={c} strokeWidth={4} strokeLinecap="round" strokeDasharray={connectionStatus === 'valid' ? undefined : '2 9'} /><circle cx={toX} cy={toY} r={7} fill={c} /></g>
 }
 
-const nodeTypes = { bead: Bead, note: NoteView }
+/** 접은 영역의 바깥으로 이어지는 선. 보기만 하고, 고치려면 영역을 편다. */
+const Through = memo((p: EdgeProps<Edge<{ from: string; to: string }>>) => {
+  const [path] = getBezierPath({ ...p, curvature: 0.35 })
+  const a = COLOR[SPEC[p.data!.from].cat], b = COLOR[SPEC[p.data!.to].cat]
+  return <><defs><linearGradient id={`g${p.id}`} gradientUnits="userSpaceOnUse" x1={p.sourceX} y1={p.sourceY} x2={p.targetX} y2={p.targetY}><stop offset="0.1" stopColor={a} /><stop offset="0.9" stopColor={b} /></linearGradient></defs>
+    <g className="thread on through"><path d={path} className="pipe" fill="none" style={{ stroke: `url(#g${p.id})` }} /></g></>
+})
+
+const rectOf = (n: AnyNode): Rect => ({ x: n.position.x, y: n.position.y, w: n.measured?.width ?? n.width ?? 0, h: n.measured?.height ?? n.height ?? n.initialHeight ?? 0 })
+/** 위젯과 거기에 붙은 메모를 잇는 점선. 데이터가 흐르는 선과 달리 색도 화살촉도 없다. */
+function Tethers({ nodes }: { nodes: AnyNode[] }) {
+  const by = new Map(nodes.map(n => [n.id, n]))
+  const all = nodes.flatMap(n => {
+    const to = n.type !== 'bead' && !n.hidden && n.data.kind !== 'stamp' && n.data.anchorId ? by.get(n.data.anchorId as string) : undefined
+    const b = to && rectOf(to), l = b && tether({ ...b, x: b.x + b.w / 2 - 46, w: 92 }, rectOf(n))
+    return l ? [{ id: n.id, l }] : []
+  })
+  return all.length ? <ViewportPortal><svg className="tethers">{all.map(({ id, l: [a, b] }) => <line key={id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} />)}</svg></ViewportPortal> : null
+}
+
+const nodeTypes = { bead: Bead, note: NoteView, mark: MarkView }
 /** 영역은 연결선보다도 뒤에 깔리고, 이름표와 테두리 말고는 눌리지 않아서 안쪽의 위젯을 그대로 쓸 수 있다. */
 const BEHIND = { zIndex: -1, pointerEvents: 'none' as const }
 const isNote = (id?: string | null) => useStore.getState().notes.some(n => n.id === id)
 const TYPING = 'input, textarea'
-const edgeTypes = { thread: Thread }
+const edgeTypes = { thread: Thread, through: Through }
 
 export function Canvas() {
   const { nodes: gn, edges: ge, notes: gm, loaded } = useStore()
@@ -138,20 +159,34 @@ export function Canvas() {
   const touch = useMemo(() => matchMedia('(pointer: coarse)').matches, [])
   // 빈 곳을 끌면 마우스에서는 여러 위젯을 고르고, 손가락으로 쓰는 기기에서는 화면을 옮긴다.
   const [hand, setHand] = useState(touch)
+  const fold = useMemo(() => folding(gm, ge), [gm, ge])
   // 저장소의 위젯을 화면용으로 옮긴다. 측정된 크기와 선택 상태는 유지한다.
   useEffect(() => {
+    const add = fresh.id
+    fresh.id = null
     setNodes(old => {
       const by = new Map(old.map(n => [n.id, n]))
+      const base = (id: string) => { const n = by.get(id), hidden = fold.into.has(id); return { ...(n ?? {}), id, hidden, selected: add ? id === add : !hidden && !!n?.selected } }
       return [
-        ...gm.map(n => ({ ...(by.get(n.id) ?? {}), id: n.id, type: 'note', position: { x: n.x, y: n.y }, width: n.w, height: n.kind === 'area' ? n.h : undefined, initialHeight: n.h, data: n, ...(n.kind === 'area' ? { style: BEHIND, dragHandle: '.tab, .rim' } : {}) }) as NoteNode),
-        ...gn.map(n => ({ ...(by.get(n.id) ?? {}), id: n.id, type: 'bead', position: { x: n.x, y: n.y }, data: { type: n.type, title: n.title } }) as BeadNode),
+        ...gm.map(n => {
+          const open = n.kind === 'area' && !n.collapsed, arrow = n.kind === 'arrow'
+          return {
+            ...base(n.id), type: isMark(n.kind) ? 'mark' : 'note', position: { x: n.x, y: n.y }, data: n, initialHeight: n.h,
+            width: n.collapsed ? FOLD.w : n.w, height: n.collapsed ? FOLD.h : open || isMark(n.kind) ? n.h : undefined,
+            style: open ? BEHIND : arrow ? { pointerEvents: 'none' } : undefined, zIndex: isMark(n.kind) ? 5 : undefined, dragHandle: open ? '.tab, .rim' : arrow ? '.hit' : undefined,
+          } as NoteNode
+        }),
+        ...gn.map(n => ({ ...base(n.id), type: 'bead', position: { x: n.x, y: n.y }, data: { type: n.type, title: n.title } }) as BeadNode),
       ]
     })
-  }, [gn, gm])
+  }, [gn, gm, fold])
   const edges = useMemo(() => {
     const type = new Map(gn.map(n => [n.id, n.type]))
-    return ge.map(e => ({ id: e.id, type: 'thread', source: e.from, target: e.to, selected: picked.has(e.id), data: { from: type.get(e.from)!, to: type.get(e.to)!, out: e.out, in: e.in } }))
-  }, [ge, gn, picked])
+    return [
+      ...fold.plain.map(e => ({ id: e.id, type: 'thread', source: e.from, target: e.to, selected: picked.has(e.id), data: { from: type.get(e.from)!, to: type.get(e.to)!, out: e.out, in: e.in } })),
+      ...fold.through.map(t => ({ id: t.id, type: 'through', source: t.from, target: t.to, selectable: false, focusable: false, data: { from: type.get(t.edge.from)!, to: type.get(t.edge.to)! } })),
+    ]
+  }, [fold, gn, picked])
   const fit = useCallback((ms = 300) => void flow.fitView({ padding: '9%', maxZoom: 1.15, duration: ms }), [flow])
   useEffect(() => {
     if (!loaded) return
@@ -159,14 +194,30 @@ export function Canvas() {
     const t = setTimeout(() => { const s = useStore.getState(); if (s.nodes.length + s.notes.length) fit(0); else void flow.setViewport({ x: 0, y: 0, zoom: 1 }) }, 60)
     return () => clearTimeout(t)
   }, [loaded, fit, flow])
+  const stored = () => new Map([...useStore.getState().nodes, ...useStore.getState().notes].map(n => [n.id, n]))
+  /** 끄는 것을 따라 함께 움직일 것과 그 시작 자리. 영역은 이름표를 끌 때만 안의 것을 데려간다. */
+  const tow = useRef(new Map<string, Point>())
+  const startMove = (moved: AnyNode[]) => {
+    const now = stored(), notes = useStore.getState().notes, ids = moved.map(n => n.id)
+    const areas = notes.filter(n => n.kind === 'area' && ids.includes(n.id) && (n.collapsed || !press.current.rim || ids.length > 1)).map(n => n.id)
+    tow.current = new Map([...carried(ids, areas, notes)].filter(i => !ids.includes(i) && now.has(i)).map(i => [i, { x: now.get(i)!.x, y: now.get(i)!.y }]))
+  }
+  const towed = (moved: AnyNode[]) => {
+    const o = moved[0] && stored().get(moved[0].id)
+    if (!o) return new Map<string, Point>()
+    const dx = moved[0].position.x - o.x, dy = moved[0].position.y - o.y
+    return new Map([...tow.current].map(([i, p]) => [i, { x: p.x + dx, y: p.y + dy }]))
+  }
+  const keepMove = (moved: AnyNode[]) => { if (!tow.current.size) return; const at = towed(moved); setNodes(l => l.map(n => (at.has(n.id) ? { ...n, position: at.get(n.id)! } : n))) }
   const commitMove = (moved: AnyNode[]) => {
-    const now = new Map([...useStore.getState().nodes, ...useStore.getState().notes].map(n => [n.id, n]))
-    const pos = new Map(moved.filter(n => { const o = now.get(n.id); return o && (o.x !== n.position.x || o.y !== n.position.y) }).map(n => [n.id, n.position]))
+    const now = stored(), all = new Map([...towed(moved), ...moved.map(n => [n.id, n.position] as const)])
+    tow.current = new Map()
+    const pos = new Map([...all].filter(([i, p]) => { const o = now.get(i); return o && (o.x !== p.x || o.y !== p.y) }))
     if (pos.size) moveNodes(pos)
   }
   const [ctx, setCtx] = useState<NodeMenuAt | null>(null)
   const closeCtx = useCallback(() => setCtx(null), [])
-  const press = useRef({ x: 0, y: 0, moved: false, held: false, popup: false, timer: 0 })
+  const press = useRef({ x: 0, y: 0, moved: false, held: false, popup: false, rim: false, timer: 0 })
   /** 고른 위젯 위에서 열면 고른 것 모두에, 아니면 그 위젯 하나에 쓰는 메뉴를 연다. */
   const openCtx = (id: string, x: number, y: number) => {
     const chosen = nodes.filter(n => n.selected).map(n => n.id)
@@ -192,47 +243,102 @@ export function Canvas() {
     addEventListener('keydown', off)
     return () => { removeEventListener('pointerdown', off, true); removeEventListener('keydown', off) }
   }, [adding])
-  /** 보이는 화면의 가운데에 놓는다. 위젯을 골라 둔 채로 영역을 넣으면 그 위젯들을 감싼다. */
-  const placeNote = (kind: NoteKind) => {
-    setAdding(false)
-    const chosen = nodes.filter(n => n.selected && n.type === 'bead')
-    setNodes(l => l.map(n => (n.selected ? { ...n, selected: false } : n)))
+  /** 보이는 화면에서 다른 것을 가리지 않는, (x, y)에 가장 가까운 빈자리의 가운데. 연결선도 되도록 비킨다. */
+  const vacant = (w: number, h: number, big: boolean, want?: Point): Point => {
     const r = document.querySelector('.canvas')!.getBoundingClientRect()
     const a = flow.screenToFlowPosition({ x: r.left, y: r.top }), z = flow.screenToFlowPosition({ x: r.right, y: r.bottom })
-    if (kind === 'area' && chosen.length) {
-      const b = flow.getNodesBounds(chosen.map(n => n.id))
-      addNote(kind, 0, 0, { x: Math.round(b.x - 34), y: Math.round(b.y - 62), w: Math.round(b.width + 68), h: Math.round(b.height + 90) })
-      return
-    }
-    // 보이는 화면에서 다른 것을 가리지 않는 가장 가까운 빈자리를 찾는다. 연결선도 되도록 비킨다. 없으면 가운데에 놓는다.
-    const [w, h] = NOTE[kind].size, cx = (a.x + z.x) / 2, cy = a.y + (z.y - a.y) * 0.45, near = touch ? 8 : 20
-    const taken = nodes.filter(n => kind === 'area' || n.type !== 'note' || n.data.kind !== 'area').map(n => flow.getNodesBounds([n.id]))
-    const tabs = gm.filter(n => n.kind === 'area').map(n => ({ x: n.x, y: n.y, width: n.w, height: 44 }))
+    const cx = want?.x ?? (a.x + z.x) / 2, cy = want?.y ?? a.y + (z.y - a.y) * 0.45, near = touch ? 8 : 20
+    const taken = nodes.filter(n => !n.hidden && (n.type === 'bead' || (n.data.kind !== 'arrow' && (big || n.data.kind !== 'area' || n.data.collapsed)))).map(rectOf)
+    const tabs = gm.filter(n => n.kind === 'area' && !n.collapsed).map(n => ({ x: n.x, y: n.y, w: n.w, h: 44 }))
     const wires = [...document.querySelectorAll<SVGPathElement>('.thread .pipe')].flatMap(p => { const len = p.getTotalLength(); return Array.from({ length: Math.ceil(len / 24) + 1 }, (_, i) => p.getPointAtLength(Math.min(len, i * 24))) })
     const spots: { x: number; y: number; d: number }[] = []
-    for (let x = a.x + w / 2 + near; x <= z.x - w / 2 - near; x += 24) for (let y = a.y + h / 2 + near + 46 / flow.getZoom(); y <= z.y - h / 2 - near - 62 / flow.getZoom(); y += 24) spots.push({ x, y, d: Math.hypot(x - cx, y - cy) + (wires.some(q => Math.abs(q.x - x) < w / 2 + 6 && Math.abs(q.y - y) < h / 2 + 6) ? 5000 : 0) })
-    const free = spots.sort((p, q) => p.d - q.d).find(p => ![...taken, ...tabs].some(t => t.x < p.x + w / 2 + 10 && t.x + t.width > p.x - w / 2 - 10 && t.y < p.y + h / 2 + 10 && t.y + t.height > p.y - h / 2 - 10))
-    addNote(kind, free?.x ?? cx, free?.y ?? cy)
+    for (let x = a.x + w / 2 + near; x <= z.x - w / 2 - near; x += 24) for (let y = a.y + h / 2 + near + 46 / flow.getZoom(); y <= z.y - h / 2 - near - 62 / flow.getZoom(); y += 24) spots.push({ x, y, d: Math.hypot(x - cx, y - cy) + (wires.some(q => Math.abs(q.x - x) < w / 2 + 6 && Math.abs(q.y - y) < h / 2 + 6) ? (want ? 120 : 5000) : 0) })
+    return spots.sort((p, q) => p.d - q.d).find(p => ![...taken, ...tabs].some(t => t.x < p.x + w / 2 + 10 && t.x + t.w > p.x - w / 2 - 10 && t.y < p.y + h / 2 + 10 && t.y + t.h > p.y - h / 2 - 10)) ?? { x: cx, y: cy }
+  }
+  /** 보이는 화면의 가운데에 놓는다. 위젯을 골라 둔 채로 영역을 넣으면 그 위젯들을 감싼다. */
+  const placeNote = (pick: Pick) => {
+    const kind = PICKS[pick].kind
+    setAdding(false)
+    const chosen = nodes.filter(n => n.selected && !n.hidden && (n.type === 'bead' || n.data.kind !== 'area')).map(n => n.id)
+    setNodes(l => l.map(n => (n.selected ? { ...n, selected: false } : n)))
+    if (kind === 'area' && chosen.length) return group(chosen)
+    const p = vacant(...NOTE[kind].size, kind === 'area')
+    addNote(kind, p.x, p.y, undefined, preset(pick))
+  }
+  const around = (ids: string[]) => { const b = flow.getNodesBounds(ids); return { x: Math.round(b.x - 34), y: Math.round(b.y - 62), w: Math.round(b.width + 68), h: Math.round(b.height + 90) } }
+  /** 고른 것을 감싸는 영역을 만들고 묶는다. 붙어 있는 메모도 감싼다. */
+  const group = (ids: string[]) => {
+    const from = new Set(ids.flatMap(i => areaOf(i, gm)?.text || (areaOf(i, gm) ? ['이름 없는 영역'] : [])))
+    setNodes(l => l.map(n => (n.selected ? { ...n, selected: false } : n)))
+    addNote('area', 0, 0, around([...carried(ids, [], gm)]), {}, ids)
+    if (from.size) toast(`[${[...from].join(', ')}]에 묶여 있던 것을 새 영역으로 옮겼어요.`)
+  }
+  const acts: NodeActs = {
+    group,
+    /** 위젯 곁의 빈자리에 붙은 메모를 놓는다. */
+    memo: id => {
+      const b = rectOf(nodes.find(n => n.id === id)!), [w, h] = NOTE.memo.size
+      const p = vacant(w, h, false, { x: b.x + b.w + 30 + w / 2, y: b.y + b.h / 2 })
+      addNote('memo', p.x, p.y, undefined, { anchorId: id })
+    },
+    fit: id => { const a = gm.find(n => n.id === id)!, all = inside(a, gm); if (all.length) editNote(id, around(all)) },
+    loose: id => { const a = gm.find(n => n.id === id)!; return nodes.filter(n => !n.hidden && (n.type === 'bead' || (n.data.kind !== 'area' && !n.data.anchorId)) && !areaOf(n.id, gm) && holds(a, rectOf(n))).map(n => n.id) },
+  }
+
+  /* 숫자 찍기와 화살표 그리기. 켜 둔 동안 캔버스를 누르면 위젯 대신 도구가 받는다. */
+  const [tool, setTool] = useState<'stamp' | 'arrow' | null>(null)
+  const [draft, setDraft] = useState<[Point, Point] | null>(null)
+  /** 도구를 켠 뒤로 찍은 숫자. 되돌려서 사라진 숫자는 다음에 다시 찍는다. */
+  const [run, setRun] = useState<{ from: number; made: { id: string; no: number }[] }>({ from: 1, made: [] })
+  const next = (run.made.findLast(m => gm.some(n => n.id === m.id))?.no ?? run.from - 1) + 1
+  const arm = (t: 'stamp' | 'arrow' | null) => {
+    setAdding(false); setDraft(null); setTool(t)
+    useStore.setState({ naming: null, aiming: null, menu: null, edgeOpen: null })
+    if (t) setNodes(l => l.map(n => (n.selected ? { ...n, selected: false } : n)))
+    if (t === 'stamp') setRun({ from: Math.max(0, ...gm.filter(n => n.kind === 'stamp').map(n => Number(n.text) || 0)) + 1, made: [] })
+  }
+  const aiming = useStore(s => s.aiming)
+  useEffect(() => {
+    if (!tool && !aiming) return
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setTool(null); setDraft(null); useStore.setState({ aiming: null }) } }
+    addEventListener('keydown', esc)
+    return () => removeEventListener('keydown', esc)
+  }, [tool, aiming])
+  const here = (e: { clientX: number; clientY: number }) => flow.screenToFlowPosition({ x: e.clientX, y: e.clientY })
+  const homeOf = (r: Rect) => gm.find(a => a.memberIds && !a.collapsed && holds(a, r))?.id
+  const stampAt = (e: React.PointerEvent) => {
+    const p = here(e), size = gm.findLast(n => n.kind === 'stamp')?.size, w = STAMP[size ?? 'md'], r = { x: Math.round(p.x - w / 2), y: Math.round(p.y - w / 2), w, h: w }
+    // 위젯 위에 찍은 숫자는 위젯을 옮길 때 따라간다.
+    const bead = document.elementsFromPoint(e.clientX, e.clientY).map(x => x.closest('.react-flow__node-bead')?.getAttribute('data-id')).find(Boolean)
+    const id = addMark({ kind: 'stamp', ...r, text: String(next), ...(size ? { size } : {}), ...(bead ? { anchorId: bead } : {}) }, homeOf(r))
+    if (id) setRun(s => ({ ...s, made: [...s.made, { id, no: next }] }))
+  }
+  const drawArrow = (a: Point, b: Point) => {
+    setDraft(null)
+    if (Math.hypot(a.x - b.x, a.y - b.y) * flow.getZoom() < 14) return toast('화살표는 시작할 곳에서 가리킬 곳까지 끌어서 그려요.')
+    const s = spanned(a, b), size = gm.findLast(n => n.kind === 'arrow')?.size
+    addMark({ kind: 'arrow', ...s, text: '', ...(size ? { size } : {}) }, homeOf(s))
+    setTool(null)
   }
   const remove = () => removeItems(nodes.filter(n => n.selected).map(n => n.id), [...picked])
 
   /** 위젯은 창을 열고, 메모는 바로 고친다. */
-  const show = (id: string) => (isNote(id) ? useStore.setState({ naming: id }) : openWindow(id))
+  const show = (id: string) => (isNote(id) ? gm.find(n => n.id === id)?.kind !== 'arrow' && useStore.setState({ naming: id }) : openWindow(id))
 
   return (
     // 오른쪽 버튼으로 끌다가 위젯 위에서 놓아도 브라우저 메뉴가 뜨지 않게 한다.
-    <div className="canvas" onContextMenu={e => e.preventDefault()} onKeyDown={e => {
+    <div className={`canvas ${aiming ? 'aiming' : ''}`} onContextMenu={e => e.preventDefault()} onKeyDown={e => {
       if ((e.target as HTMLElement).matches(TYPING)) return
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove() }
       if (e.key === 'Enter') { const n = nodes.filter(n => n.selected); if (n.length === 1 && !(e.target as HTMLElement).matches('button')) { e.preventDefault(); show(n[0].id) } }
-      if (e.key === 'F2') { const n = nodes.filter(n => n.selected); if (n.length === 1) { e.preventDefault(); useStore.setState({ naming: n[0].id }) } }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); const ids = nodes.filter(n => n.selected).map(n => n.id); if (ids.length) duplicate(ids) }
+      if (e.key === 'F2') { const n = nodes.filter(n => n.selected); if (n.length === 1) { e.preventDefault(); if (n[0].type === 'bead') useStore.setState({ naming: n[0].id }); else show(n[0].id) } }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); const ids = nodes.filter(n => n.selected).map(n => n.id); if (ids.length) duplicate(ids, ids.length === 1 && !!gm.find(n => n.id === ids[0])?.collapsed) }
     }}
       onPointerDownCapture={e => {
         const p = press.current
         clearTimeout(p.timer)
         const now = useStore.getState()
-        Object.assign(p, { x: e.clientX, y: e.clientY, moved: false, held: false, popup: !!(now.edgeOpen || now.menu || now.naming || ctx) })
+        Object.assign(p, { x: e.clientX, y: e.clientY, moved: false, held: false, rim: !!(e.target as HTMLElement).closest('.rim'), popup: !!(now.edgeOpen || now.menu || now.naming || now.aiming || ctx) })
         // 아이폰은 길게 눌러도 메뉴 이벤트를 보내지 않아 직접 잰다.
         const id = (e.target as HTMLElement).closest('.react-flow__node')?.getAttribute('data-id')
         if (e.pointerType === 'mouse' || !e.isPrimary || !id || (e.target as HTMLElement).closest(TYPING)) return
@@ -253,17 +359,21 @@ export function Canvas() {
         onNodesChange={c => {
           // 상자를 끌어 고를 때 영역은 통째로 들어와야 골라진다. 영역 안에서 위젯만 고르는 일이 더 많다.
           const box = document.querySelector('.react-flow__selection')?.getBoundingClientRect()
-          if (box) for (const a of gm) if (a.kind === 'area') {
+          if (box) for (const a of gm) if (a.kind === 'area' && !a.collapsed) {
             const r = document.querySelector(`.react-flow__node[data-id="${a.id}"]`)?.getBoundingClientRect()
             if (r && !(box.left <= r.left && box.top <= r.top && box.right >= r.right && box.bottom >= r.bottom)) for (const x of c.getForNode(a.id)) if (x.type === 'select' && x.selected) c.remove(x)
           }
           setNodes(n => c.applyTo(n))
         }}
         onEdgesChange={c => setPicked(new Set(c.applyTo(edges as any).filter((e: Edge) => e.selected).map((e: Edge) => e.id)))}
+        onNodeDragStart={(_, __, moved) => startMove(moved)} onNodeDrag={(_, __, moved) => keepMove(moved)}
+        onSelectionDragStart={(_, moved) => startMove(moved)} onSelectionDrag={(_, moved) => keepMove(moved)}
         onNodeDragStop={(_, __, moved) => commitMove(moved)}
         onSelectionDragStop={(_, moved) => commitMove(moved)}
-        onNodeDoubleClick={(e, n) => { if (!(e.target as HTMLElement).closest('textarea, .note-bar')) show(n.id) }}
-        onNodeClick={(e, n) => { if (touch && n.selected && !press.current.held && !(e.target as HTMLElement).closest('textarea, .note-bar')) show(n.id) }}
+        onNodeDoubleClick={(e, n) => { if (!(e.target as HTMLElement).closest('input, textarea, button, .note-bar')) show(n.id) }}
+        onNodeClick={(e, n) => {
+          if (aiming) { if (n.type === 'bead') attach(aiming, n.id); return }
+          if (touch && n.selected && !press.current.held && !(e.target as HTMLElement).closest('input, textarea, button, .note-bar')) show(n.id) }}
         onNodeContextMenu={(e, n) => {
           if ((e.target as HTMLElement).matches(TYPING)) return e.stopPropagation()
           e.preventDefault()
@@ -277,7 +387,7 @@ export function Canvas() {
         onPaneClick={() => {
           // 빈 곳을 누르면 열린 창을 모두 닫는다. 메뉴가 떠 있었으면 메뉴만 닫고, 끌었을 때는 그대로 둔다.
           const { popup, moved } = press.current
-          useStore.setState({ edgeOpen: null, menu: null, ...(popup || moved ? {} : { windows: [] }) })
+          useStore.setState({ edgeOpen: null, menu: null, aiming: null, ...(popup || moved ? {} : { windows: [] }) })
         }}
         onPaneContextMenu={e => { e.preventDefault(); useStore.setState({ menu: { sx: e.clientX, sy: e.clientY, ...flow.screenToFlowPosition({ x: e.clientX, y: e.clientY }) } }) }}
         onConnect={c => connect(c.source, c.target)}
@@ -297,17 +407,32 @@ export function Canvas() {
         selectionMode={SelectionMode.Partial} minZoom={0.25} maxZoom={2} proOptions={{ hideAttribution: false }}
       >
         <Background variant={BackgroundVariant.Dots} gap={22} size={1.6} color="#d9dce3" />
+        <Tethers nodes={nodes} />
       </ReactFlow>
       {!gn.length && !gm.length && <div className="blank"><h2>빈 캔버스예요</h2><p>{touch
         ? <>위젯 목록에서 <b>예제 데이터</b>나 <b>파일</b>을 눌러 시작하세요.<br />위젯 옆의 반원을 끌면 선으로 이을 수 있어요.</>
         : <>왼쪽에서 <b>예제 데이터</b>나 <b>파일</b>을 끌어다 놓으며 시작하세요.<br />빈 곳을 오른쪽 클릭하면 위젯을 바로 찾을 수 있어요.</>}</p></div>}
-      {ctx && <NodeMenu at={ctx} close={closeCtx} />}
+      {ctx && <NodeMenu at={ctx} close={closeCtx} acts={acts} />}
+      {tool && <div className="inkpad" aria-label={tool === 'stamp' ? '누르면 숫자가 찍혀요' : '끌어서 화살표를 그려요'}
+        onWheel={e => document.querySelector('.react-flow__pane')?.dispatchEvent(new WheelEvent('wheel', e.nativeEvent))}
+        onPointerDown={e => { if (e.button || !e.isPrimary) return; if (tool === 'stamp') return stampAt(e); e.currentTarget.setPointerCapture(e.pointerId); setDraft([here(e), here(e)]) }}
+        onPointerMove={e => { if (draft && e.isPrimary) setDraft([draft[0], here(e)]) }}
+        onPointerUp={e => { if (draft && e.isPrimary) drawArrow(draft[0], here(e)) }} onPointerCancel={() => setDraft(null)}>
+        {draft && (() => { const r = document.querySelector('.canvas')!.getBoundingClientRect(), [a, b] = draft.map(p => { const q = flow.flowToScreenPosition(p); return { x: (q.x - r.left) / flow.getZoom(), y: (q.y - r.top) / flow.getZoom() } }), last = gm.findLast(n => n.kind === 'arrow'); return <svg className={`arrow c-${last?.color ?? 'pink'}`}><path className="shape" transform={`scale(${flow.getZoom()})`} d={arrowPath(a, b, last?.size)} /></svg> })()}
+      </div>}
+      {(tool || aiming) && <div className="tool-tip" role="status">
+        {aiming ? <span>메모를 붙일 위젯을 누르세요</span> : tool === 'arrow' ? <span>끌어서 그리세요. 놓는 쪽이 화살촉이에요</span>
+          : <><span>캔버스를 누를 때마다 찍혀요</span><span className="next"><button aria-label="다음 숫자 줄이기" disabled={next <= 1} onClick={() => setRun({ from: next - 1, made: [] })}><Minus size={15} /></button><b aria-label="다음 숫자">{next}</b><button aria-label="다음 숫자 늘리기" disabled={next >= 999} onClick={() => setRun({ from: next + 1, made: [] })}><Plus size={15} /></button></span></>}
+        <button className="end" onClick={() => { arm(null) }}>{tool === 'stamp' ? '끝내기' : '취소'}</button>
+      </div>}
       <div className="zoom" ref={addBox}>
         {adding && <div className="adds" role="group" aria-label="메모 종류"><NotePicks pick={placeNote} /></div>}
-        <button onClick={() => setHand(false)} aria-pressed={!hand} aria-label="선택 도구" title="선택 도구: 빈 곳을 끌어 여러 위젯 고르기"><MousePointer2 size={18} /></button>
-        <button onClick={() => setHand(true)} aria-pressed={hand} aria-label="이동 도구" title="이동 도구: 끌어서 화면 옮기기 (선택 도구에서는 오른쪽 버튼을 누른 채 끌기)"><Hand size={18} /></button>
+        <button onClick={() => { arm(null); setHand(false) }} aria-pressed={!tool && !hand} aria-label="선택 도구" title="선택 도구: 빈 곳을 끌어 여러 위젯 고르기"><MousePointer2 size={18} /></button>
+        <button onClick={() => { arm(null); setHand(true) }} aria-pressed={!tool && hand} aria-label="이동 도구" title="이동 도구: 끌어서 화면 옮기기 (선택 도구에서는 오른쪽 버튼을 누른 채 끌기)"><Hand size={18} /></button>
         <i />
-        <button onClick={() => setAdding(!adding)} aria-expanded={adding} className="wide" aria-label="메모 넣기" title="메모 넣기: 제목, 설명, 질문, 영역"><StickyNote size={18} /><span>메모</span></button>
+        <button onClick={() => { arm(null); setAdding(!adding) }} aria-expanded={adding} className="wide" aria-label="메모 넣기" title="메모 넣기: 제목, 설명, 할 일, 질문, 영역"><StickyNote size={18} /><span>메모</span></button>
+        <button onClick={() => arm(tool === 'stamp' ? null : 'stamp')} aria-pressed={tool === 'stamp'} className="wide" aria-label="숫자 찍기" title="숫자 찍기: 캔버스를 누를 때마다 1, 2, 3이 이어서 찍혀요"><em>1</em><span>숫자</span></button>
+        <button onClick={() => arm(tool === 'arrow' ? null : 'arrow')} aria-pressed={tool === 'arrow'} className="wide" aria-label="화살표 그리기" title="화살표 그리기: 끌어서 그려요"><MoveUpRight size={18} /><span>화살표</span></button>
         <i />
         <button className="by" onClick={() => void flow.zoomIn({ duration: 150 })} aria-label="확대"><Plus size={18} /></button>
         <button className="by" onClick={() => void flow.zoomOut({ duration: 150 })} aria-label="축소"><Minus size={18} /></button>

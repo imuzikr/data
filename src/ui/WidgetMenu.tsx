@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
 import { SPEC, WIDGETS, pairings } from '../engine/widgets'
 import { addNote, addWidget, useStore } from '../store'
+import { PICKS } from '../core/notes'
 import { COLOR, Mini } from './icons'
-import { NotePicks } from './Notes'
+import { NotePicks, preset } from './Notes'
 import { matches } from './Palette'
 
 export function WidgetMenu() {
@@ -43,7 +44,7 @@ function Inner() {
         ))}
         {!list.length && <li className="none">맞는 위젯이 없어요.</li>}
       </ul>
-      {!from && !to && !q && <div className="adds row" role="group" aria-label="메모 종류"><NotePicks pick={k => addNote(k, m.x, m.y)} /></div>}
+      {!from && !to && !q && <div className="adds row" role="group" aria-label="메모 종류"><NotePicks pick={k => addNote(PICKS[k].kind, m.x, m.y, undefined, preset(k))} /></div>}
     </div>
   )
 }

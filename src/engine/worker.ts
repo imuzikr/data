@@ -15,7 +15,7 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
   const stale = () => m.version !== latest
   busy = busy.then(async () => {
     if (stale()) return
-    await engine.update(m.graph, stale, pause)
+    await engine.update(m.graph, stale, pause, m.want)
     if (!stale()) post({ t: 'idle', version: m.version })
   })
 }

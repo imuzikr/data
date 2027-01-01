@@ -60,7 +60,31 @@ function plate(c: CanvasRenderingContext2D, el: Element, at: Ruler) {
   c.fillStyle = s.backgroundColor; c.fill()
   if (line) { c.lineWidth = line; c.strokeStyle = s.borderTopColor; c.stroke() }
 }
-const words = (c: CanvasRenderingContext2D, root: Element, at: Ruler) => { for (const t of q<HTMLElement>(root, '.txt:not(.ph)')) write(c, t, at) }
+const words = (c: CanvasRenderingContext2D, root: Element, at: Ruler) => { for (const t of q<HTMLElement>(root, '.txt:not(.ph), .mk')) write(c, t, at) }
+
+/** 줄 앞의 체크 칸 */
+function ticks(c: CanvasRenderingContext2D, root: Element, at: Ruler) {
+  for (const i of q<HTMLInputElement>(root, '.line input')) {
+    const b = at.to(i.getBoundingClientRect()), color = getComputedStyle(i).borderTopColor, p = (x: number, y: number) => [b.x + b.w * x / 16, b.y + b.h * y / 16] as const
+    c.beginPath(); c.roundRect(b.x + 0.75, b.y + 0.75, b.w - 1.5, b.h - 1.5, b.w * 0.25)
+    c.fillStyle = i.checked ? color : '#fff'; c.fill(); c.strokeStyle = color; c.lineWidth = 1.5; c.stroke()
+    if (!i.checked) continue
+    c.beginPath(); c.moveTo(...p(4, 8.5)); c.lineTo(...p(6.8, 11.2)); c.lineTo(...p(12, 5)); c.strokeStyle = '#fff'; c.lineWidth = b.w / 8; c.lineCap = c.lineJoin = 'round'; c.stroke()
+  }
+}
+function stamp(c: CanvasRenderingContext2D, el: HTMLElement, at: Ruler) {
+  const b = at.to(el.getBoundingClientRect()), s = getComputedStyle(el), x = b.x + b.w / 2, y = b.y + b.h / 2
+  c.fillStyle = '#fff'; c.beginPath(); c.arc(x, y, b.w / 2, 0, 7); c.fill()
+  c.fillStyle = s.backgroundColor; c.beginPath(); c.arc(x, y, b.w / 2 - px(s.borderTopWidth), 0, 7); c.fill()
+  c.fillStyle = '#fff'; c.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(el.querySelector('span')?.textContent ?? '', x, y + 1)
+}
+function arrow(c: CanvasRenderingContext2D, el: Element, at: Ruler) {
+  const b = at.to(el.getBoundingClientRect()), p = el.querySelector<SVGPathElement>('.shape')!
+  c.save(); c.translate(b.x, b.y)
+  const d = new Path2D(p.getAttribute('d')!)
+  c.lineJoin = 'round'; c.lineWidth = 1.5; c.strokeStyle = '#fff'; c.stroke(d); c.fillStyle = getComputedStyle(p).fill; c.fill(d)
+  c.restore()
+}
 
 function thread(c: CanvasRenderingContext2D, g: SVGGElement) {
   const pipe = g.querySelector<SVGPathElement>('.pipe')!, fade = g.parentNode!.querySelector('linearGradient')!
@@ -73,7 +97,9 @@ function thread(c: CanvasRenderingContext2D, g: SVGGElement) {
   c.strokeStyle = paint; c.lineWidth = 3; c.lineCap = 'round'
   c.stroke(new Path2D(pipe.getAttribute('d')!))
   c.restore()
-  const t = g.querySelector<SVGTextElement>('.name')!, s = getComputedStyle(t), text = t.textContent ?? ''
+  const t = g.querySelector<SVGTextElement>('.name')
+  if (!t) return
+  const s = getComputedStyle(t), text = t.textContent ?? ''
   c.save()
   c.font = `560 12.5px ${s.fontFamily}`
   if ('letterSpacing' in c) c.letterSpacing = '0px'
@@ -119,8 +145,9 @@ function bead(c: CanvasRenderingContext2D, el: HTMLElement, at: Ruler, pics: Map
 function bounds(root: Element, at: Ruler): Box {
   let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity
   const put = (x: Box, pad = 0) => { l = Math.min(l, x.x - pad); t = Math.min(t, x.y - pad); r = Math.max(r, x.x + x.w + pad); b = Math.max(b, x.y + x.h + pad) }
-  for (const n of q(root, '.cnote, .ball, .bead strong, .bead small')) put(at.to(n.getBoundingClientRect()))
+  for (const n of q(root, '.cnote, .stamp, .ball, .bead strong, .bead small')) put(at.to(n.getBoundingClientRect()))
   for (const p of q<SVGPathElement>(root, '.thread .pipe')) { const x = p.getBBox(); put({ x: x.x, y: x.y, w: x.width, h: x.height }, 20) }
+  for (const a of q<SVGPathElement>(root, '.arrow .shape')) put(at.to(a.getBoundingClientRect()))
   return { x: l - 36, y: t - 36, w: r - l + 72, h: b - t + 72 }
 }
 
@@ -148,6 +175,9 @@ export async function snapshot(range: Scope, title: string): Promise<Blob> {
   c.setTransform(scale, 0, 0, scale, -box.x * scale, band - box.y * scale)
   const notes = q(root, '.cnote')
   for (const n of notes) if (n.matches('.k-area')) { plate(c, n, at); const tab = n.querySelector('.tab')!; if (tab.querySelector('.txt:not(.ph)')) { plate(c, tab, at); words(c, n, at) } }
+  c.save(); c.strokeStyle = '#8a91a5'; c.lineWidth = 1.6; c.lineCap = 'round'; c.setLineDash([2, 5])
+  for (const l of q<SVGLineElement>(root, '.tethers line')) { c.beginPath(); c.moveTo(l.x1.baseVal.value, l.y1.baseVal.value); c.lineTo(l.x2.baseVal.value, l.y2.baseVal.value); c.stroke() }
+  c.restore()
   for (const g of q<SVGGElement>(root, '.thread')) thread(c, g)
   for (const n of notes) if (!n.matches('.k-area')) {
     if (!n.matches('.k-title')) plate(c, n, at)
@@ -159,8 +189,11 @@ export async function snapshot(range: Scope, title: string): Promise<Blob> {
     }
     if (reply) plate(c, reply, at)
     words(c, n, at)
+    ticks(c, n, at)
   }
   for (const n of q<HTMLElement>(root, '.bead')) bead(c, n, at, pics)
+  for (const a of q(root, '.arrow:not(svg)')) arrow(c, a, at)
+  for (const s of q<HTMLElement>(root, '.stamp')) stamp(c, s, at)
   c.restore()
   if (band) {
     const size = band * 0.42

@@ -16,13 +16,15 @@ export class Scheduler {
   files: Files = new Map()
   constructor(private emit: (id: string, s: NodeState) => void) {}
 
-  async update(g: Graph, stale: () => boolean, pause: () => Promise<void>) {
+  /** want는 화면에 결과가 없는 위젯이다. 저장한 작업을 그대로 다시 열었을 때처럼 계산은 이미 했어도 결과는 다시 보낸다. */
+  async update(g: Graph, stale: () => boolean, pause: () => Promise<void>, want: string[] = []) {
     const alive = new Set(g.nodes.map(n => n.id))
     for (const id of this.cache.keys()) if (!alive.has(id)) this.cache.delete(id)
     for (const node of order(g)) {
       const links = g.edges.filter(e => e.to === node.id)
       const { title, sig } = this.signature(node, links)
-      if (this.cache.get(node.id)?.sig === sig) continue
+      const old = this.cache.get(node.id)
+      if (old?.sig === sig) { if (want.includes(node.id)) this.emit(node.id, old.state); continue }
       const inputs: Inputs = {}
       let waiting = ''
       for (const l of links) {

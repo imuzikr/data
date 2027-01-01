@@ -26,7 +26,7 @@ export interface NodeState {
 
 export type ToWorker =
   | { t: 'file'; id: string; name: string; text: string }
-  | { t: 'graph'; version: number; graph: Graph }
+  | { t: 'graph'; version: number; graph: Graph; /** 화면에 결과가 없는 위젯 */ want?: string[] }
 export type FromWorker =
   | { t: 'state'; id: string; state: NodeState; version: number }
   | { t: 'idle'; version: number }
