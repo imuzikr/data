@@ -196,5 +196,87 @@
     "small": "small/kmeans.webp",
     "waitingCanvas": "waiting/webp/kmeans.webp",
     "waitingSmall": "waiting/small/kmeans.webp"
+  },
+  "svm": {
+    "name": "SVM",
+    "category": "모델",
+    "color": "#7A5BD0",
+    "input": "data",
+    "output": "model",
+    "description": "두 범주 사이의 간격을 넓히면서 데이터를 구분하는 경계를 찾습니다.",
+    "options": [
+      "경계 모양(직선·곡선)",
+      "오류 허용 정도"
+    ],
+    "englishName": "Support Vector Machine",
+    "canvas": "webp/svm.webp",
+    "small": "small/svm.webp",
+    "waitingCanvas": "waiting/webp/svm.webp",
+    "waitingSmall": "waiting/small/svm.webp"
+  },
+  "forest": {
+    "name": "랜덤 포레스트",
+    "category": "모델",
+    "color": "#7A5BD0",
+    "input": "data",
+    "output": "model",
+    "description": "여러 결정 트리의 예측을 다수결이나 평균으로 합칩니다.",
+    "options": [
+      "나무 수",
+      "최대 깊이"
+    ],
+    "englishName": "Random Forest",
+    "canvas": "webp/forest.webp",
+    "small": "small/forest.webp",
+    "waitingCanvas": "waiting/webp/forest.webp",
+    "waitingSmall": "waiting/small/forest.webp"
+  },
+  "bayes": {
+    "name": "나이브 베이즈",
+    "category": "모델",
+    "color": "#7A5BD0",
+    "input": "data",
+    "output": "model",
+    "description": "범주가 주어졌을 때 속성들이 서로 독립이라고 가정하고 범주별 확률을 계산합니다.",
+    "options": [],
+    "englishName": "Naive Bayes",
+    "canvas": "webp/bayes.webp",
+    "small": "small/bayes.webp",
+    "waitingCanvas": "waiting/webp/bayes.webp",
+    "waitingSmall": "waiting/small/bayes.webp"
+  },
+  "neural": {
+    "name": "신경망",
+    "category": "모델",
+    "color": "#7A5BD0",
+    "input": "data",
+    "output": "model",
+    "description": "여러 층의 뉴런이 신호를 전달하고 예측 오차에 따라 연결의 가중치를 조정합니다.",
+    "options": [
+      "층 수",
+      "층별 뉴런 수",
+      "학습 반복 횟수"
+    ],
+    "englishName": "Neural Network",
+    "canvas": "webp/neural.webp",
+    "small": "small/neural.webp",
+    "waitingCanvas": "waiting/webp/neural.webp",
+    "waitingSmall": "waiting/small/neural.webp"
+  },
+  "pca": {
+    "name": "주성분 분석",
+    "category": "변환",
+    "color": "#DD4F78",
+    "input": "data",
+    "output": "data",
+    "description": "데이터의 분산을 최대한 보존하면서 더 적은 수의 새 축으로 변환합니다.",
+    "options": [
+      "남길 축의 수"
+    ],
+    "englishName": "PCA",
+    "canvas": "webp/pca.webp",
+    "small": "small/pca.webp",
+    "waitingCanvas": "waiting/webp/pca.webp",
+    "waitingSmall": "waiting/small/pca.webp"
   }
 }
