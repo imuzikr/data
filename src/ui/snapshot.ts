@@ -76,7 +76,7 @@ function stamp(c: CanvasRenderingContext2D, el: HTMLElement, at: Ruler) {
   const b = at.to(el.getBoundingClientRect()), s = getComputedStyle(el), x = b.x + b.w / 2, y = b.y + b.h / 2
   c.fillStyle = '#fff'; c.beginPath(); c.arc(x, y, b.w / 2, 0, 7); c.fill()
   c.fillStyle = s.backgroundColor; c.beginPath(); c.arc(x, y, b.w / 2 - px(s.borderTopWidth), 0, 7); c.fill()
-  c.fillStyle = '#fff'; c.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(el.querySelector('span')?.textContent ?? '', x, y + 1)
+  c.fillStyle = '#fff'; c.font = `${s.fontWeight} ${getComputedStyle(el.querySelector('span') ?? el).fontSize} ${s.fontFamily}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(el.querySelector('span')?.textContent ?? '', x, y + 1)
 }
 function arrow(c: CanvasRenderingContext2D, el: Element, at: Ruler) {
   const b = at.to(el.getBoundingClientRect()), p = el.querySelector<SVGPathElement>('.shape')!

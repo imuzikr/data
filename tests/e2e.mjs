@@ -860,6 +860,38 @@ await page.keyboard.press('Control+z')
 await page.locator('.stamp').nth(2).waitFor({ state: 'detached' })
 { const c = await mid(node('모델 평가').locator('.ball')); await page.mouse.click(c.x - 30, c.y - 30) }
 assert.deepEqual(await stamps(), ['1', '2', '3'])
+// 찍는 중에도 이미 찍힌 숫자를 누르면 새로 찍지 않고 골라지고, 끌면 움직인다.
+{
+  const first = page.locator('.stamp').first(), a = await mid(first)
+  await page.mouse.click(a.x, a.y)
+  await page.locator('.stamp.sel').waitFor()
+  assert.equal(await page.locator('.stamp').count(), 3)
+  await drag(a, { x: a.x + 40, y: a.y + 90 })
+  closeTo(Object.values(await mid(first)), [a.x + 40, a.y + 90], 14)
+  await btn('초록색').click()
+  await page.locator('.stamp.c-green').waitFor()
+  const w = (await first.boundingBox()).width
+  await btn('크게').click()
+  await page.waitForTimeout(100)
+  assert.ok((await first.boundingBox()).width > w + 8)
+  const grip = await mid(page.locator('.size-dot.bottom.right'))
+  await drag(grip, { x: grip.x + 30, y: grip.y + 30 })
+  assert.ok((await first.boundingBox()).width > w + 30)
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Control+z')
+  await page.locator('.stamp.c-green').waitFor({ state: 'detached' })
+  closeTo(Object.values(await mid(first)), [a.x, a.y])
+  // 다음 숫자를 직접 적고 색과 크기를 골라 찍는다.
+  await page.getByLabel('다음 숫자', { exact: true }).fill('12')
+  await btn('찍을 색: 파랑').click()
+  await btn('크게 찍기').click()
+  const r = await pane.boundingBox()
+  await page.mouse.click(r.x + r.width - 60, r.y + 60)
+  await page.locator('.stamp.c-blue', { hasText: '12' }).waitFor()
+  assert.ok((await page.locator('.stamp.c-blue').boundingBox()).width > w + 8)
+  assert.equal(await page.getByLabel('다음 숫자', { exact: true }).inputValue(), '13')
+  await page.keyboard.press('Control+z')
+  await page.locator('.stamp').nth(3).waitFor({ state: 'detached' })
+}
 await page.getByRole('button', { name: '끝내기' }).click()
 const tab1 = await page.locator('.k-area .tab .txt').boundingBox(), stamp2 = page.locator('.stamp').nth(1)
 const was = [await gap(memo1, '예제 데이터'), await gap(stamp2, '예제 데이터'), await gap(node('로지스틱 회귀').locator('.ball'), '예제 데이터')]

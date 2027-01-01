@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Handle, NodeResizer, NodeToolbar, Position, useReactFlow, type Node, type NodeProps } from '@xyflow/react'
 import { AArrowDown, AArrowUp, Bold, BoxSelect, ChevronDown, CircleHelp, Copy, Lightbulb, Link2, Link2Off, List as Bullets, ListChecks, ListOrdered, ListTodo, Minus, Pencil, Plus, StickyNote, Trash2, Type } from 'lucide-react'
-import { LISTS, MARK_COLORS, MAX_TEXT, NOTE, NOTE_COLORS, PICKS, SIZES, STAMP, isMark, lines, progress, recheck, type List, type Note, type NoteColor, type NoteKind, type Pick, type Size } from '../core/notes'
+import { LISTS, MARK_COLORS, MAX_TEXT, NOTE, NOTE_COLORS, PICKS, SIZES, STAMP_MAX, STAMP_MIN, isMark, lines, stampStep, progress, recheck, type List, type Note, type NoteColor, type NoteKind, type Pick, type Size } from '../core/notes'
 import { arrowPath, ends, FOLD, folding, inside, spanned, type Point } from '../core/noteLayout'
 import { attach, duplicate, editNote, foldArea, removeItems, toast, useStore } from '../store'
 
@@ -151,8 +151,9 @@ export const MarkView = memo(({ id, data, selected, dragging }: NodeProps<NoteNo
   const [pull, setPull] = useState<{ tail: Point; head: Point } | null>(null)
   const size = data.size ?? 'md'
   const done = useRef(false)
+  const [sizing, setSizing] = useState(false)
   if (data.kind === 'stamp') {
-    const resize = (s: Size) => { const d = (STAMP[s] - data.w) / 2; editNote(id, { size: s, x: data.x - d, y: data.y - d, w: STAMP[s], h: STAMP[s] }) }
+    const step = (by: 1 | -1) => { const w = stampStep(data.w, by), d = w && (w - data.w) / 2; if (w) editNote(id, { x: data.x - d!, y: data.y - d!, w, h: w }) }
     const end = (v: string, save: boolean) => {
       if (done.current) return
       done.current = true
@@ -160,8 +161,10 @@ export const MarkView = memo(({ id, data, selected, dragging }: NodeProps<NoteNo
       if (save && v.trim() && v.trim() !== data.text) editNote(id, { text: v.trim() })
     }
     return (
-      <div className={`stamp c-${data.color} s-${size} ${selected ? 'sel' : ''}`} style={{ width: data.w, height: data.w }} role="img" aria-label={`숫자 ${data.text}`}>
-        <Bar id={id} data={data} show={selected && !edit && !dragging}><Sizer data={data} set={resize} less="작게" more="크게" /><Joiner id={id} data={data} /></Bar>
+      <div className={`stamp c-${data.color} ${data.text.length > 2 ? 'long' : ''} ${selected ? 'sel' : ''}`} role="img" aria-label={`숫자 ${data.text}`}>
+        <Bar id={id} data={data} show={selected && !edit && !dragging && !sizing}><button aria-label="작게" title="작게" disabled={!stampStep(data.w, -1)} onClick={() => step(-1)}><Minus size={18} /></button><button aria-label="크게" title="크게 (모서리를 끌어도 돼요)" disabled={!stampStep(data.w, 1)} onClick={() => step(1)}><Plus size={18} /></button><Joiner id={id} data={data} /></Bar>
+        {selected && !edit && <NodeResizer keepAspectRatio minWidth={STAMP_MIN} minHeight={STAMP_MIN} maxWidth={STAMP_MAX} maxHeight={STAMP_MAX} lineClassName="size-line" handleClassName="size-dot" onResizeStart={() => setSizing(true)}
+          onResizeEnd={(_, r) => { setSizing(false); const w = Math.round(r.width); if (w !== data.w) editNote(id, { x: Math.round(r.x), y: Math.round(r.y), w, h: w }) }} />}
         {edit ? <input className="nodrag nopan" aria-label="숫자 고치기" autoFocus defaultValue={data.text} maxLength={3} onFocus={e => { done.current = false; e.target.select() }} onBlur={e => end(e.target.value, true)}
           onKeyDown={e => { e.stopPropagation(); if (!e.nativeEvent.isComposing && (e.key === 'Enter' || e.key === 'Escape')) end(e.currentTarget.value, e.key === 'Enter') }} />
           : <span>{data.text}</span>}

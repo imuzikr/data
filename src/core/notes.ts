@@ -40,7 +40,9 @@ export const MARK_COLORS: Record<NoteColor, string> = { yellow: '주황', pink: 
 export const isMark = (k: NoteKind) => k === 'stamp' || k === 'arrow'
 export const SIZES: Record<Size, string> = { sm: '작게', md: '보통', lg: '크게' }
 export const LISTS: Record<Exclude<List, 'plain'>, string> = { bullet: '글머리 기호', number: '숫자 목록', check: '체크박스' }
-export const STAMP: Record<Size, number> = { sm: 32, md: 44, lg: 60 }
+/** 숫자 스탬프의 지름. 단추로는 이 단계로, 모서리를 끌면 MIN과 MAX 사이에서 자유롭게 바꾼다. */
+export const STAMP = [24, 32, 44, 60, 80, 110], STAMP_MIN = 20, STAMP_MAX = 200
+export const stampStep = (w: number, by: 1 | -1) => (by > 0 ? STAMP.find(s => s > w + 1) : STAMP.findLast(s => s < w - 1))
 
 /** 새로 쓸 수 있는 글자 수와 메모 수 */
 export const MAX_TEXT = 5000, MAX_NOTES = 500
@@ -69,6 +71,7 @@ export function readNotes(raw: unknown, nodes: Iterable<string> = []): Note[] {
       const count = lines(m.text).length
       if (Array.isArray(n.checked)) m.checked = [...new Set<number>(n.checked)].filter(i => Number.isInteger(i) && i >= 0 && i < count)
     }
+    if (kind === 'stamp') m.w = m.h = Math.min(STAMP_MAX, m.w)
     if (kind === 'arrow') m.head = ['tl', 'tr', 'bl', 'br'].includes(n.head) ? n.head : 'br'
     if (kind === 'area') { if (Array.isArray(n.memberIds)) m.memberIds = n.memberIds; if (n.collapsed === true) m.collapsed = true }
     else if (kind !== 'arrow' && beads.has(n.anchorId)) m.anchorId = n.anchorId

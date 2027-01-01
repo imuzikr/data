@@ -5,7 +5,7 @@ import {
 } from '@xyflow/react'
 import { Hand, Maximize, Minus, MousePointer2, MoveUpRight, Plus, Settings2, StickyNote, Trash2 } from 'lucide-react'
 import { SPEC, emptyHint, pairings } from '../engine/widgets'
-import { isMark, NOTE, PICKS, STAMP, type Pick } from '../core/notes'
+import { isMark, MARK_COLORS, NOTE, PICKS, stampStep, type NoteColor, type Pick } from '../core/notes'
 import { areaOf, arrowPath, carried, FOLD, folding, holds, inside, spanned, tether, type Point, type Rect } from '../core/noteLayout'
 import { addMark, addNote, addWidget, attach, canConnect, connect, duplicate, editNote, fresh, moveNodes, openWindow, removeItems, rename, rewire, toast, useStore } from '../store'
 import { COLOR, Tile } from './icons'
@@ -290,11 +290,17 @@ export function Canvas() {
   const [draft, setDraft] = useState<[Point, Point] | null>(null)
   /** 도구를 켠 뒤로 찍은 숫자. 되돌려서 사라진 숫자는 다음에 다시 찍는다. */
   const [run, setRun] = useState<{ from: number; made: { id: string; no: number }[] }>({ from: 1, made: [] })
+  /** 다음에 찍을 숫자의 색과 크기 */
+  const [pen, setPen] = useState<{ color: NoteColor; w: number }>({ color: NOTE.stamp.color, w: NOTE.stamp.size[0] })
+  /** 직접 적고 있는 다음 숫자. 지우고 다시 쓰는 동안은 비어 있을 수 있다. */
+  const [typed, setTyped] = useState<string | null>(null)
   const next = (run.made.findLast(m => gm.some(n => n.id === m.id))?.no ?? run.from - 1) + 1
   const arm = (t: 'stamp' | 'arrow' | null) => {
     setAdding(false); setDraft(null); setTool(t)
     useStore.setState({ naming: null, aiming: null, menu: null, edgeOpen: null })
     if (t) setNodes(l => l.map(n => (n.selected ? { ...n, selected: false } : n)))
+    const last = gm.findLast(n => n.kind === 'stamp')
+    if (t === 'stamp' && last) setPen({ color: last.color, w: last.w })
     if (t === 'stamp') setRun({ from: Math.max(0, ...gm.filter(n => n.kind === 'stamp').map(n => Number(n.text) || 0)) + 1, made: [] })
   }
   const aiming = useStore(s => s.aiming)
@@ -306,13 +312,14 @@ export function Canvas() {
   }, [tool, aiming])
   const here = (e: { clientX: number; clientY: number }) => flow.screenToFlowPosition({ x: e.clientX, y: e.clientY })
   const homeOf = (r: Rect) => gm.find(a => a.memberIds && !a.collapsed && holds(a, r))?.id
-  const stampAt = (e: React.PointerEvent) => {
-    const p = here(e), size = gm.findLast(n => n.kind === 'stamp')?.size, w = STAMP[size ?? 'md'], r = { x: Math.round(p.x - w / 2), y: Math.round(p.y - w / 2), w, h: w }
+  const stampAt = (e: React.MouseEvent) => {
+    const p = here(e), { w, color } = pen, r = { x: Math.round(p.x - w / 2), y: Math.round(p.y - w / 2), w, h: w }
     // 위젯 위에 찍은 숫자는 위젯을 옮길 때 따라간다.
-    const bead = document.elementsFromPoint(e.clientX, e.clientY).map(x => x.closest('.react-flow__node-bead')?.getAttribute('data-id')).find(Boolean)
-    const id = addMark({ kind: 'stamp', ...r, text: String(next), ...(size ? { size } : {}), ...(bead ? { anchorId: bead } : {}) }, homeOf(r))
+    const bead = nodes.find(n => { if (n.type !== 'bead' || n.hidden) return false; const b = rectOf(n); return Math.abs(p.x - b.x - b.w / 2) < 46 && p.y > b.y - 8 && p.y < b.y + 84 })?.id
+    const id = addMark({ kind: 'stamp', ...r, text: String(next), color, ...(bead ? { anchorId: bead } : {}) }, homeOf(r))
     if (id) setRun(s => ({ ...s, made: [...s.made, { id, no: next }] }))
   }
+  const tapStamp = (e: React.MouseEvent) => { const p = press.current; if (tool === 'stamp' && !p.moved && !p.popup && (e.target as HTMLElement).matches('.react-flow__pane')) stampAt(e) }
   const drawArrow = (a: Point, b: Point) => {
     setDraft(null)
     if (Math.hypot(a.x - b.x, a.y - b.y) * flow.getZoom() < 14) return toast('화살표는 시작할 곳에서 가리킬 곳까지 끌어서 그려요.')
@@ -327,7 +334,7 @@ export function Canvas() {
 
   return (
     // 오른쪽 버튼으로 끌다가 위젯 위에서 놓아도 브라우저 메뉴가 뜨지 않게 한다.
-    <div className={`canvas ${aiming ? 'aiming' : ''}`} onContextMenu={e => e.preventDefault()} onKeyDown={e => {
+    <div className={`canvas ${aiming ? 'aiming' : ''} ${tool === 'stamp' ? 'stamping' : ''}`} onContextMenu={e => e.preventDefault()} onKeyDown={e => {
       if ((e.target as HTMLElement).matches(TYPING)) return
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove() }
       if (e.key === 'Enter') { const n = nodes.filter(n => n.selected); if (n.length === 1 && !(e.target as HTMLElement).matches('button')) { e.preventDefault(); show(n[0].id) } }
@@ -345,7 +352,14 @@ export function Canvas() {
         p.timer = window.setTimeout(() => { p.held = true; openCtx(id, p.x + 12, p.y + 12) }, 520)
       }}
       onPointerMoveCapture={e => { const p = press.current; if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 8) { p.moved = true; clearTimeout(p.timer) } }}
-      onPointerUpCapture={() => clearTimeout(press.current.timer)} onPointerCancelCapture={() => clearTimeout(press.current.timer)}
+      onPointerUpCapture={e => {
+        const p = press.current
+        clearTimeout(p.timer)
+        // 숫자를 찍는 중에는 빈 곳이나 위젯 위를 누르면 찍힌다. 찍힌 숫자를 누르면 그것이 골라지고, 끌면 화면이 움직인다.
+        if (e.pointerType === 'mouse' && !e.button) tapStamp(e)
+      }}
+      // 손가락은 떼고 나서 클릭이 따로 오므로, 먼저 찍으면 그 클릭이 방금 찍은 숫자를 고른다.
+      onClickCapture={e => { if ((e.nativeEvent as PointerEvent).pointerType !== 'mouse') tapStamp(e) }} onPointerCancelCapture={() => clearTimeout(press.current.timer)}
       onDragOver={e => { if (e.dataTransfer.types.includes('application/x-dstudio')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' } }}
       onDrop={e => {
         const type = e.dataTransfer.getData('application/x-dstudio')
@@ -385,6 +399,7 @@ export function Canvas() {
         onMoveStart={closeCtx}
         onEdgeClick={(_, e) => useStore.setState({ edgeOpen: e.id })}
         onPaneClick={() => {
+          if (tool === 'stamp') return
           // 빈 곳을 누르면 열린 창을 모두 닫는다. 메뉴가 떠 있었으면 메뉴만 닫고, 끌었을 때는 그대로 둔다.
           const { popup, moved } = press.current
           useStore.setState({ edgeOpen: null, menu: null, aiming: null, ...(popup || moved ? {} : { windows: [] }) })
@@ -403,7 +418,7 @@ export function Canvas() {
           else if (over?.closest('.react-flow__pane') || isNote(id)) useStore.setState({ menu: { sx: at.clientX, sy: at.clientY, ...flow.screenToFlowPosition({ x: at.clientX, y: at.clientY }), [out ? 'from' : 'to']: c.fromNode.id } })
         }}
         connectionLineComponent={Loose} connectionRadius={34} deleteKeyCode={null} zoomOnDoubleClick={false}
-        selectionOnDrag={!hand} panOnDrag={hand ? [0, 1, 2] : [1, 2]} panOnScroll
+        selectionOnDrag={!hand && tool !== 'stamp'} panOnDrag={hand || tool === 'stamp' ? [0, 1, 2] : [1, 2]} panOnScroll
         selectionMode={SelectionMode.Partial} minZoom={0.25} maxZoom={2} proOptions={{ hideAttribution: false }}
       >
         <Background variant={BackgroundVariant.Dots} gap={22} size={1.6} color="#d9dce3" />
@@ -413,16 +428,19 @@ export function Canvas() {
         ? <>위젯 목록에서 <b>예제 데이터</b>나 <b>파일</b>을 눌러 시작하세요.<br />위젯 옆의 반원을 끌면 선으로 이을 수 있어요.</>
         : <>왼쪽에서 <b>예제 데이터</b>나 <b>파일</b>을 끌어다 놓으며 시작하세요.<br />빈 곳을 오른쪽 클릭하면 위젯을 바로 찾을 수 있어요.</>}</p></div>}
       {ctx && <NodeMenu at={ctx} close={closeCtx} acts={acts} />}
-      {tool && <div className="inkpad" aria-label={tool === 'stamp' ? '누르면 숫자가 찍혀요' : '끌어서 화살표를 그려요'}
+      {tool === 'arrow' && <div className="inkpad" aria-label="끌어서 화살표를 그려요"
         onWheel={e => document.querySelector('.react-flow__pane')?.dispatchEvent(new WheelEvent('wheel', e.nativeEvent))}
-        onPointerDown={e => { if (e.button || !e.isPrimary) return; if (tool === 'stamp') return stampAt(e); e.currentTarget.setPointerCapture(e.pointerId); setDraft([here(e), here(e)]) }}
+        onPointerDown={e => { if (e.button || !e.isPrimary) return; e.currentTarget.setPointerCapture(e.pointerId); setDraft([here(e), here(e)]) }}
         onPointerMove={e => { if (draft && e.isPrimary) setDraft([draft[0], here(e)]) }}
         onPointerUp={e => { if (draft && e.isPrimary) drawArrow(draft[0], here(e)) }} onPointerCancel={() => setDraft(null)}>
         {draft && (() => { const r = document.querySelector('.canvas')!.getBoundingClientRect(), [a, b] = draft.map(p => { const q = flow.flowToScreenPosition(p); return { x: (q.x - r.left) / flow.getZoom(), y: (q.y - r.top) / flow.getZoom() } }), last = gm.findLast(n => n.kind === 'arrow'); return <svg className={`arrow c-${last?.color ?? 'pink'}`}><path className="shape" transform={`scale(${flow.getZoom()})`} d={arrowPath(a, b, last?.size)} /></svg> })()}
       </div>}
       {(tool || aiming) && <div className="tool-tip" role="status">
         {aiming ? <span>메모를 붙일 위젯을 누르세요</span> : tool === 'arrow' ? <span>끌어서 그리세요. 놓는 쪽이 화살촉이에요</span>
-          : <><span>캔버스를 누를 때마다 찍혀요</span><span className="next"><button aria-label="다음 숫자 줄이기" disabled={next <= 1} onClick={() => setRun({ from: next - 1, made: [] })}><Minus size={15} /></button><b aria-label="다음 숫자">{next}</b><button aria-label="다음 숫자 늘리기" disabled={next >= 999} onClick={() => setRun({ from: next + 1, made: [] })}><Plus size={15} /></button></span></>}
+          : <><span className="say">누를 때마다 찍혀요</span><span className="next"><button aria-label="다음 숫자 줄이기" disabled={next <= 1} onClick={() => setRun({ from: next - 1, made: [] })}><Minus size={15} /></button><input className={`c-${pen.color}`} aria-label="다음 숫자" title="숫자를 직접 적을 수 있어요" inputMode="numeric" maxLength={3} value={typed ?? next} onFocus={e => e.target.select()} onBlur={() => setTyped(null)}
+            onChange={e => { const v = e.target.value.replace(/\D/g, ''); setTyped(v); if (Number(v)) setRun({ from: Number(v), made: [] }) }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} /><button aria-label="다음 숫자 늘리기" disabled={next >= 999} onClick={() => setRun({ from: next + 1, made: [] })}><Plus size={15} /></button></span>
+            <span className="pens">{(Object.keys(MARK_COLORS) as NoteColor[]).map(c => <button key={c} className={`c-${c}`} aria-label={`찍을 색: ${MARK_COLORS[c]}`} title={MARK_COLORS[c]} aria-pressed={c === pen.color} onClick={() => setPen({ ...pen, color: c })}><i /></button>)}</span>
+            <span className="next" role="group" aria-label="찍을 크기"><button aria-label="작게 찍기" title="작게 찍기" disabled={!stampStep(pen.w, -1)} onClick={() => setPen({ ...pen, w: stampStep(pen.w, -1)! })}><Minus size={15} /></button><small>크기</small><button aria-label="크게 찍기" title="크게 찍기" disabled={!stampStep(pen.w, 1)} onClick={() => setPen({ ...pen, w: stampStep(pen.w, 1)! })}><Plus size={15} /></button></span></>}
         <button className="end" onClick={() => { arm(null) }}>{tool === 'stamp' ? '끝내기' : '취소'}</button>
       </div>}
       <div className="zoom" ref={addBox}>

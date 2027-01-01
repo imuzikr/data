@@ -3,7 +3,7 @@ import EngineWorker from './engine/worker?worker&inline'
 import type { FromWorker, GEdge, GNode, Graph, NodeState, Settings, ToWorker } from './engine/types'
 import { freshSettings, SPEC, pairings, whyNot } from './engine/widgets'
 import { uniqueName } from './core/names'
-import { blankNotes, MAX_NOTES, NOTE, readNotes, type Note, type NoteKind } from './core/notes'
+import { blankNotes, MAX_NOTES, NOTE, readNotes, type Note, type NoteColor, type NoteKind } from './core/notes'
 import { analysisChanged, anchor, areaOf, inside, join, leave, mend, twinNote } from './core/noteLayout'
 import { EXAMPLES } from './examples'
 import { allFiles, clearStored, download, dropFile, loadLocal, putFile, saveLocal, type StoredFile } from './storage'
@@ -277,7 +277,7 @@ export function addNote(kind: NoteKind, x: number, y: number, box?: { x: number;
 export const editNote = (id: string, patch: Partial<Note>, key = '') => commit(g => ({ notes: g.notes.map(n => (n.id === id ? { ...n, ...patch } : n)) }), key)
 
 /** 숫자나 화살표를 놓는다. 영역 안에 놓으면 영역과 함께 움직인다. */
-export function addMark(m: Omit<Note, 'id' | 'color'>, home?: string): string | null {
+export function addMark(m: Omit<Note, 'id' | 'color'> & { color?: NoteColor }, home?: string): string | null {
   if (!room(1)) return null
   const id = uid(), last = get().notes.findLast(n => n.kind === m.kind)
   if (m.kind === 'arrow') fresh.id = id
