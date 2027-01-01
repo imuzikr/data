@@ -1,13 +1,14 @@
 import { josa } from '../core/table'
 import type { Port, Settings, Signal } from './types'
 
-export type Category = 'data' | 'transform' | 'visual' | 'model' | 'eval'
+export type Category = 'data' | 'transform' | 'visual' | 'model' | 'eval' | 'unsup'
 export const CATEGORIES: { id: Category; name: string }[] = [
   { id: 'data', name: '데이터' },
   { id: 'transform', name: '변환' },
   { id: 'visual', name: '시각화' },
   { id: 'model', name: '모델' },
   { id: 'eval', name: '평가' },
+  { id: 'unsup', name: '비지도 학습' },
 ]
 
 export interface WidgetSpec {
@@ -34,28 +35,34 @@ export const WIDGETS: WidgetSpec[] = [
   { type: 'save', name: '데이터 저장', en: 'Save Data', cat: 'data', hint: '결과를 CSV 파일로 내보냅니다.', inputs: [data()], outputs: [], defaults: { name: '' }, size: [380, 260] },
 
   { type: 'columns', name: '열 선택', en: 'Select Columns', cat: 'transform', hint: '쓸 열을 고르고 맞힐 목표를 정합니다.', inputs: [data()], outputs: [data()], defaults: { roles: {} }, size: [500, 440] },
-  { type: 'rows', name: '행 선택', en: 'Select Rows', cat: 'transform', hint: '조건에 맞는 행만 남깁니다.', inputs: [data()], outputs: [data('match', '맞는 데이터'), data('rest', '나머지 데이터')], defaults: { conds: [] }, size: [540, 320] },
+  { type: 'rows', name: '행 선택', en: 'Select Rows', cat: 'transform', hint: '조건에 맞는 행만 남깁니다.', inputs: [data()], outputs: [data('match', '맞는 데이터'), data('rest', '나머지 데이터')], defaults: { conds: [], any: false, purge: false }, size: [560, 380] },
+  { type: 'sampler', name: '데이터 샘플러', en: 'Data Sampler', cat: 'transform', hint: '행을 무작위로 뽑아 둘로 나눕니다. 학습용과 시험용을 나눌 때 씁니다.', inputs: [data()], outputs: [data('sample', '뽑은 데이터'), data('rest', '나머지 데이터')], defaults: { mode: 'pct', pct: 70, size: 50, replace: false, folds: 10, unused: 1, fixed: true, seed: 42, stratify: false }, size: [470, 480] },
+  { type: 'merge', name: '데이터 합치기', en: 'Merge Data', cat: 'transform', hint: '두 데이터를 같은 값끼리 맞춰 하나로 합칩니다.', inputs: [data(), data('extra', '추가 데이터')], outputs: [data()], defaults: { mode: 'left', on: [] }, size: [600, 540] },
+  { type: 'impute', name: '결측치 처리', en: 'Impute', cat: 'transform', hint: '비어 있는 값을 채우거나 그 행을 뺍니다.', inputs: [data()], outputs: [data()], defaults: { all: 'mean', by: {}, value: {} }, size: [520, 480] },
 
   { type: 'scatter', name: '산점도', en: 'Scatter Plot', cat: 'visual', hint: '두 변수의 관계를 점으로 봅니다.', inputs: [data()], outputs: [picked, data('data', '전체 데이터')], defaults: { sel: [] }, size: [660, 480] },
-  { type: 'dist', name: '분포', en: 'Distributions', cat: 'visual', hint: '값이 어디에 몰려 있는지 막대로 봅니다.', inputs: [data()], outputs: [], defaults: { bins: 12 }, size: [600, 430] },
+  { type: 'dist', name: '분포', en: 'Distributions', cat: 'visual', hint: '값이 어디에 몰려 있는지 막대로 봅니다.', inputs: [data()], outputs: [], defaults: { bins: 12, curve: false, cum: false }, size: [600, 430] },
   { type: 'box', name: '상자 그림', en: 'Box Plot', cat: 'visual', hint: '집단별 중앙값과 퍼진 정도를 비교합니다.', inputs: [data()], outputs: [], defaults: {}, size: [600, 400] },
+  { type: 'corr', name: '상관관계', en: 'Correlations', cat: 'visual', hint: '숫자 열끼리 얼마나 함께 변하는지 한눈에 봅니다.', inputs: [data()], outputs: [data('data', '고른 두 변수'), data('table', '상관계수 표')], defaults: { method: 'pearson', pair: [] }, size: [620, 560] },
   { type: 'treeview', name: '트리 보기', en: 'Tree Viewer', cat: 'visual', hint: '결정 트리가 나눈 기준을 그림으로 봅니다.', inputs: [{ id: 'model', label: '트리 모델', type: 'model' }], outputs: [], defaults: {}, size: [720, 480] },
 
   { type: 'tree', name: '결정 트리', en: 'Tree', cat: 'model', hint: '질문을 이어 가며 답을 맞힙니다.', inputs: [data('data', '데이터', { optional: true })], outputs: learnerOut, defaults: { maxDepth: 5, minLeaf: 2, minSplit: 5, majority: 95 }, size: [370, 500] },
-  { type: 'knn', name: 'k-최근접 이웃', en: 'kNN', cat: 'model', hint: '가장 가까운 이웃들을 보고 맞힙니다.', inputs: [data('data', '데이터', { optional: true })], outputs: learnerOut, defaults: { k: 5, metric: 'euclidean', weights: 'uniform' }, size: [360, 380] },
+  { type: 'knn', name: 'k-최근접 이웃', en: 'kNN', cat: 'model', hint: '가장 가까운 이웃들을 보고 맞힙니다.', inputs: [data('data', '데이터', { optional: true })], outputs: learnerOut, defaults: { k: 5, metric: 'euclidean', weights: 'uniform', scale: true }, size: [390, 440] },
   { type: 'logistic', name: '로지스틱 회귀', en: 'Logistic Regression', cat: 'model', hint: '범주에 속할 확률을 계산합니다.', inputs: [data('data', '데이터', { optional: true })], outputs: learnerOut, defaults: { C: 1 }, size: [460, 440] },
-  { type: 'linear', name: '선형 회귀', en: 'Linear Regression', cat: 'model', hint: '직선 관계로 숫자를 예측합니다.', inputs: [data('data', '데이터', { optional: true })], outputs: learnerOut, defaults: { alpha: 0 }, size: [460, 440] },
+  { type: 'linear', name: '선형 회귀', en: 'Linear Regression', cat: 'model', hint: '직선 관계로 숫자를 예측합니다.', inputs: [data('data', '데이터', { optional: true })], outputs: learnerOut, defaults: { alpha: 0, reg: '' }, size: [460, 440] },
 
   {
     type: 'test', name: '모델 평가', en: 'Test and Score', cat: 'eval', hint: '여러 모델의 실력을 같은 시험으로 비교합니다.',
     inputs: [data('data', '데이터'), { id: 'learner', label: '학습기', type: 'learner', many: true }, data('test', '시험 데이터', { optional: true })],
-    outputs: [{ id: 'eval', label: '평가 결과', type: 'eval' }], defaults: { scheme: 'cv', folds: 5, trainPct: 70 }, size: [640, 440],
+    outputs: [{ id: 'eval', label: '평가 결과', type: 'eval' }], defaults: { scheme: 'cv', folds: 5, trainPct: 70, repeats: 1, stratify: true, cls: '' }, size: [640, 500],
   },
   {
     type: 'predict', name: '예측', en: 'Predictions', cat: 'eval', hint: '학습된 모델로 새 데이터의 답을 구합니다.',
     inputs: [data(), { id: 'model', label: '모델', type: 'model', many: true }], outputs: [data('data', '예측 결과')], defaults: {}, size: [660, 440],
   },
   { type: 'confusion', name: '혼동 행렬', en: 'Confusion Matrix', cat: 'eval', hint: '무엇을 무엇으로 헷갈렸는지 봅니다.', inputs: [{ id: 'eval', label: '평가 결과', type: 'eval' }], outputs: [picked], defaults: { run: 0, cells: [] }, size: [540, 530] },
+
+  { type: 'kmeans', name: 'k-평균 군집화', en: 'k-Means', cat: 'unsup', hint: '정답 없이 비슷한 행끼리 묶습니다.', inputs: [data()], outputs: [data('data', '묶음이 붙은 데이터'), data('centers', '묶음의 중심')], defaults: { auto: false, k: 3, from: 2, to: 8, init: 'plus', runs: 10, iters: 300, scale: true }, size: [520, 600] },
 ]
 
 export const SPEC = Object.fromEntries(WIDGETS.map(w => [w.type, w]))

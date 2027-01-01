@@ -58,6 +58,10 @@ export function Slide({ label, value, min, max, step = 1, onChange, help, show =
   )
 }
 
+export const Check = ({ label, on, off, set }: { label: string; on: boolean; off?: boolean; set: (v: boolean) => void }) => (
+  <label className={off ? 'tick off' : 'tick'}><input type="checkbox" checked={on} disabled={off} onChange={e => set(e.target.checked)} />{label}</label>
+)
+
 export const useSet = (id: string) => useCallback((p: Settings) => setSettings(id, p), [id])
 export const names = (t: Table, f: (c: Column) => boolean = () => true) => t.cols.filter(f).map(c => c.name)
 export const byName = (t: Table, n?: string) => t.cols.find(c => c.name === n)

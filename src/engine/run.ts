@@ -1,6 +1,8 @@
 import { buildTable, catCol, features, numCol, parseDelimited, rowsById, takeRows, target, type Column, type Table } from '../core/table'
+import { correlations, dropUnused, focusPair, impute, merge, plainTable, sample, textCol } from '../core/ops'
 import { DATASETS } from '../datasets'
 import { evaluate, classScores, regScores, type EvalResult } from '../ml/evaluate'
+import { kmeans } from '../ml/kmeans'
 import { predict, train, type Learner, type Model } from '../ml/models'
 import type { Condition, Payload, RunResult, Settings } from './types'
 
@@ -54,10 +56,54 @@ export function run(type: string, title: string, s: Settings, inp: Inputs, files
     }
     case 'rows': {
       const t = table()
-      const keep = matcher(t, s.conds)
+      const keep = matcher(t, s.conds, s.any)
       const a: number[] = [], b: number[] = []
       for (let i = 0; i < t.n; i++) (keep(i) ? a : b).push(i)
-      return { outputs: { match: takeRows(t, a), rest: takeRows(t, b) }, view: { table: t, match: a.length }, summary: `${t.n.toLocaleString()}행 중 ${a.length.toLocaleString()}행` }
+      const tidy = s.purge ? dropUnused : (x: Table) => x
+      return { outputs: { match: tidy(takeRows(t, a)), rest: tidy(takeRows(t, b)) }, view: { table: t, match: a.length }, summary: `${t.n.toLocaleString()}행 중 ${a.length.toLocaleString()}행` }
+    }
+    case 'sampler': {
+      const t = table()
+      const r = sample(t, s as any)
+      return { outputs: { sample: r.pick, rest: r.rest }, view: { n: t.n, pick: r.pick.n, rest: r.rest.n, target: target(t)?.kind === 'cat' ? target(t)!.name : '' }, summary: `${r.pick.n.toLocaleString()}행 뽑음 · 나머지 ${r.rest.n.toLocaleString()}행` }
+    }
+    case 'merge': {
+      const a = table(), b = inp.extra[0] as Table
+      const names = [a, b].map(t => t.cols.map(c => c.name))
+      try {
+        const { table: out, ...r } = merge(a, b, s.mode, s.on)
+        return { outputs: { data: out }, view: { names, table: out, left: a.n, right: b.n, ...r }, summary: shape(out) }
+      } catch (e) {
+        // 기준 열을 다시 고를 수 있도록 창은 열어 둔다.
+        return { outputs: {}, view: { names, pairs: s.on, problem: (e as Error).message }, summary: '기준 열을 확인해 주세요' }
+      }
+    }
+    case 'impute': {
+      const t = table()
+      const r = impute(t, s as any)
+      const empty = r.info.reduce((n, c) => n + c.missing, 0)
+      const left = impute(r.table, { all: 'keep', by: {}, value: {} }).info.reduce((n, c) => n + c.missing, 0)
+      return { outputs: { data: r.table }, view: { cols: t.cols.map(({ name, kind, role }) => ({ name, kind, role })), info: r.info, n: t.n, out: r.table.n, left }, summary: !empty ? '비어 있는 값 없음' : r.dropped ? `${r.table.n.toLocaleString()}행 남음` : `빈칸 ${empty.toLocaleString()}개 중 ${(empty - left).toLocaleString()}개 채움` }
+    }
+    case 'corr': {
+      const t = table()
+      const c = correlations(t, s.method)
+      if (c.names.length < 2) throw new Error('상관관계를 보려면 숫자로 된 열이 두 개 이상 필요합니다.')
+      const list = c.names.flatMap((a, i) => c.names.slice(0, i).map((b, j) => ({ a: b, b: a, r: c.r[i][j] }))).filter(p => !Number.isNaN(p.r)).sort((x, y) => Math.abs(y.r) - Math.abs(x.r))
+      if (!list.length) throw new Error('값이 모두 같은 열뿐이라 상관관계를 구할 수 없습니다.')
+      const pair: string[] = s.pair.length === 2 && s.pair.every((p: string) => c.names.includes(p)) ? s.pair : [list[0].a, list[0].b]
+      const out = plainTable('상관계수', [textCol('변수 1', list.map(p => p.a)), textCol('변수 2', list.map(p => p.b)), numCol('상관계수', list.map(p => p.r))])
+      return { outputs: { data: focusPair(t, pair), table: out }, view: { ...c, list: list.slice(0, 60), pair }, summary: `가장 강한 관계 ${list[0].r.toFixed(2)}` }
+    }
+    case 'kmeans': {
+      const t = table()
+      const r = kmeans(t, s as any)
+      const taken = new Set(t.cols.map(c => c.name))
+      let name = '묶음'
+      for (let i = 2; taken.has(name); i++) name = `묶음 (${i})`
+      const cats = r.sizes.map((_, i) => `묶음 ${i + 1}`)
+      const centers = plainTable('묶음의 중심', [catCol('묶음', cats.map((_, i) => i), cats, 'meta'), ...r.names.map((n, j) => numCol(n === '묶음' ? '묶음 (2)' : n, r.centers.map(c => c[j])))])
+      return { outputs: { data: { ...t, cols: [...t.cols, catCol(name, r.label, cats, 'meta')] }, centers }, view: { ...r, label: undefined }, summary: `${r.k}개로 묶음 · 실루엣 ${r.scores.find(x => x.k === r.k)!.silhouette.toFixed(2)}` }
     }
     case 'tree':
     case 'knn':
@@ -84,7 +130,7 @@ export function run(type: string, title: string, s: Settings, inp: Inputs, files
       const score = key === 'ca' ? `정확도 ${(best.scores.ca * 100).toFixed(1)}%` : `R² ${best.scores.r2.toFixed(3)}`
       return {
         outputs: { eval: { ...r, runs: ok } },
-        view: { target: r.target, n: r.actual.length, runs: r.runs.map(({ name, scores, error }) => ({ name, scores, error })) },
+        view: { target: r.target, n: r.actual.length, runs: r.runs.map(({ name, scores, by, error }) => ({ name, scores, by, error })) },
         summary: ok.length > 1 ? `최고 ${score}` : score,
       }
     }
@@ -146,8 +192,8 @@ function scoreAgainst(m: Model, t: Table, p: { value: Float64Array; proba: Float
   return m.target.kind === 'cat' ? classScores(pick(actual), pick(p.value), p.proba.map(pick)) : regScores(pick(actual), pick(p.value))
 }
 
-function matcher(t: Table, conds: Condition[]) {
-  const tests = conds.flatMap(({ col, op, value }) => {
+function matcher(t: Table, conds: Condition[], any = false) {
+  const tests = conds.flatMap(({ col, op, value, value2 }) => {
     const c = t.cols.find(c => c.name === col)
     if (!c) return []
     const empty = (i: number) => (c.kind === 'text' ? !c.text[i] : Number.isNaN(c.num[i]))
@@ -157,6 +203,11 @@ function matcher(t: Table, conds: Condition[]) {
     if (c.kind === 'num') {
       const v = Number(value)
       if (Number.isNaN(v)) return []
+      if (op === '사이') {
+        if (!value2 || Number.isNaN(Number(value2))) return []
+        const [a, b] = [Math.min(v, Number(value2)), Math.max(v, Number(value2))]
+        return [(i: number) => c.num[i] >= a && c.num[i] <= b]
+      }
       const f = { '=': (x: number) => x === v, '≠': (x: number) => x !== v, '>': (x: number) => x > v, '≥': (x: number) => x >= v, '<': (x: number) => x < v, '≤': (x: number) => x <= v }[op]
       return f ? [(i: number) => !empty(i) && f(c.num[i])] : []
     }
@@ -164,5 +215,5 @@ function matcher(t: Table, conds: Condition[]) {
     if (op === '포함') return [(i: number) => !empty(i) && get(i).includes(value)]
     return [(i: number) => !empty(i) && (get(i) === value) === (op !== '≠')]
   })
-  return (i: number) => tests.every(f => f(i))
+  return (i: number) => (any && tests.length ? tests.some(f => f(i)) : tests.every(f => f(i)))
 }

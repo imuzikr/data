@@ -28,5 +28,5 @@ export type FromWorker =
   | { t: 'idle'; version: number }
 
 export type FileSettings = { fileId?: string; fileName?: string; over: Overrides }
-export type Condition = { col: string; op: string; value: string }
+export type Condition = { col: string; op: string; value: string; value2?: string }
 export type TestSettings = { scheme: Scheme; folds: number; trainPct: number }

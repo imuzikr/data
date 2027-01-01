@@ -43,9 +43,9 @@ const Thread = memo((p: EdgeProps<Edge<{ from: string; to: string; out: string; 
   const a = SPEC[d.from], b = SPEC[d.to]
   const all = pairings(d.from, d.to)
   const out = a.outputs.find(o => o.id === d.out)!, inp = b.inputs.find(i => i.id === d.in)!
-  const label = out.type === 'data' && inp.id === 'test' ? inp.label : out.label
+  const label = out.type === 'data' && ['test', 'extra'].includes(inp.id) ? inp.label : out.label
   // 데이터가 한 가지뿐인 연결은 이름표를 달지 않아 화면을 깨끗하게 둔다.
-  const named = out.type !== 'data' || inp.id === 'test' || a.outputs.filter(o => o.type === 'data').length > 1
+  const named = out.type !== 'data' || ['test', 'extra'].includes(inp.id) || a.outputs.filter(o => o.type === 'data').length > 1
   const [flip, setFlip] = useState(false)
   const pop = useRef<HTMLDivElement>(null)
   useEffect(() => { if (open && pop.current) setFlip(pop.current.getBoundingClientRect().bottom > innerHeight - 8) }, [open])

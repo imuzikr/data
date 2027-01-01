@@ -1,24 +1,26 @@
 import { takeRows, type Table } from '../core/table'
-import { mean, shuffled } from '../core/stats'
+import { folds, splitOrder } from '../core/ops'
+import { mean } from '../core/stats'
 import { knownRows, needTarget, type TargetInfo } from './encode'
 import { predict, train, type Learner } from './models'
 
-export type Scheme = 'cv' | 'split' | 'train' | 'test'
+export type Scheme = 'cv' | 'loo' | 'split' | 'train' | 'test'
 
 export interface EvalResult {
   target: TargetInfo
   /** 평가에 쓴 행. actual, predicted와 순서가 같다. */
   data: Table
   actual: Float64Array
-  runs: { name: string; predicted: Float64Array; proba: Float64Array[]; scores: Record<string, number>; error?: string }[]
+  runs: { name: string; predicted: Float64Array; proba: Float64Array[]; scores: Record<string, number>; /** 범주 하나만 맞는 쪽으로 보았을 때의 점수 */ by?: Record<string, number>[]; error?: string }[]
 }
 
-export function evaluate(learners: Learner[], data: Table, test: Table | undefined, o: { scheme: Scheme; folds: number; trainPct: number }): EvalResult {
+export function evaluate(learners: Learner[], data: Table, test: Table | undefined, o: { scheme: Scheme; folds: number; trainPct: number; repeats?: number; stratify?: boolean }): EvalResult {
   const y = needTarget(data)
   const t = takeRows(data, knownRows(y))
   const yt = needTarget(t)
   const target: TargetInfo = { name: y.name, kind: y.kind as 'num' | 'cat', cats: y.cats }
   const all = Array.from({ length: t.n }, (_, i) => i)
+  const even = yt.kind === 'cat' && o.stratify !== false ? yt.num : null
   let evalTable = t
   let plan: { fit: number[]; score: number[] }[]
   if (o.scheme === 'test') {
@@ -33,14 +35,17 @@ export function evaluate(learners: Learner[], data: Table, test: Table | undefin
     evalTable = takeRows(tt, knownRows(aligned))
     plan = [{ fit: all, score: Array.from({ length: evalTable.n }, (_, i) => i) }]
   } else if (o.scheme === 'train') plan = [{ fit: all, score: all }]
-  else if (o.scheme === 'cv') {
-    const k = Math.min(o.folds, t.n)
-    const fold = folds(yt.num, yt.kind === 'cat', k)
+  else if (o.scheme === 'cv' || o.scheme === 'loo') {
+    if (o.scheme === 'loo' && t.n > 1000) throw new Error('하나씩 빼고 시험하기는 모델을 행 수만큼 학습해야 해서 1,000행까지만 됩니다. 교차 검증을 써 보세요.')
+    const k = o.scheme === 'loo' ? t.n : Math.min(o.folds, t.n)
+    const fold = folds(even, t.n, k)
     plan = Array.from({ length: k }, (_, f) => ({ fit: all.filter(i => fold[i] !== f), score: all.filter(i => fold[i] === f) }))
   } else {
     const nTrain = Math.min(t.n - 1, Math.max(1, Math.round((t.n * o.trainPct) / 100)))
-    const rank = splitOrder(yt.num, yt.kind === 'cat')
-    plan = [{ fit: rank.slice(0, nTrain), score: rank.slice(nTrain) }]
+    plan = Array.from({ length: o.repeats ?? 1 }, (_, r) => {
+      const rank = splitOrder(even, t.n, 11 + r)
+      return { fit: rank.slice(0, nTrain), score: rank.slice(nTrain) }
+    })
   }
   const rows = plan.flatMap(p => p.score)
   const scored = takeRows(evalTable, rows)
@@ -57,31 +62,12 @@ export function evaluate(learners: Learner[], data: Table, test: Table | undefin
         r.proba.forEach((v, k) => proba[k].set(v, at))
         at += score.length
       }
-      return { name: l.name, predicted, proba, scores: K ? classScores(actual, predicted, proba) : regScores(actual, predicted) }
+      return { name: l.name, predicted, proba, scores: K ? classScores(actual, predicted, proba) : regScores(actual, predicted), by: K ? proba.map((v, k) => oneScores(actual, predicted, v, k)) : undefined }
     } catch (e) {
       return { name: l.name, predicted, proba, scores: {}, error: (e as Error).message }
     }
   })
   return { target, data: scored, actual, runs }
-}
-
-/** 층화 분할: 각 묶음에 범주가 고르게 들어가도록 나눈다. */
-function folds(y: Float64Array, stratify: boolean, k: number) {
-  const order = shuffled(y.length, 42)
-  if (stratify) order.sort((a, b) => y[a] - y[b])
-  const fold = new Int32Array(y.length)
-  order.forEach((r, i) => { fold[r] = i % k })
-  return fold
-}
-
-/** 어디서 잘라도 앞뒤의 범주 비율이 비슷해지는 무작위 순서. */
-function splitOrder(y: Float64Array, stratify: boolean) {
-  const order = shuffled(y.length, 11)
-  if (!stratify) return order
-  const total = new Map<number, number>(), seen = new Map<number, number>(), pos = new Float64Array(y.length)
-  for (const v of y) total.set(v, (total.get(v) ?? 0) + 1)
-  for (const r of order) { const k = seen.get(y[r]) ?? 0; seen.set(y[r], k + 1); pos[r] = (k + 0.5) / total.get(y[r])! }
-  return order.sort((a, b) => pos[a] - pos[b])
 }
 
 export function confusion(actual: Float64Array, predicted: Float64Array, K: number) {
@@ -111,6 +97,15 @@ export function classScores(actual: Float64Array, predicted: Float64Array, proba
   const tt = row.reduce((s, a, k) => s + a * col[k], 0)
   const den = Math.sqrt((n * n - col.reduce((s, c) => s + c * c, 0)) * (n * n - row.reduce((s, c) => s + c * c, 0)))
   return { auc: aucW ? auc / aucW : NaN, ca: correct / n, f1, precision: prec, recall: rec, mcc: den ? (correct * n - tt) / den : 0 }
+}
+
+/** 범주 k인지 아닌지만 따졌을 때의 점수. */
+export function oneScores(actual: Float64Array, predicted: Float64Array, proba: Float64Array, k: number): Record<string, number> {
+  let tp = 0, fp = 0, fn = 0, tn = 0
+  for (let i = 0; i < actual.length; i++) { const a = actual[i] === k, p = predicted[i] === k; a ? (p ? tp++ : fn++) : p ? fp++ : tn++ }
+  const precision = tp + fp ? tp / (tp + fp) : 0, recall = tp + fn ? tp / (tp + fn) : 0
+  const den = Math.sqrt((tp + fp) * (tp + fn) * (tn + fp) * (tn + fn))
+  return { auc: tp + fn && fp + tn ? rocAuc(actual, proba, k) : NaN, ca: (tp + tn) / actual.length, f1: precision + recall ? (2 * precision * recall) / (precision + recall) : 0, precision, recall, mcc: den ? (tp * tn - fp * fn) / den : 0 }
 }
 
 function rocAuc(actual: Float64Array, score: Float64Array, k: number) {

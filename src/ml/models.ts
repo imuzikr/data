@@ -3,9 +3,9 @@ import { encode, fitEncoder, knownRows, needTarget, type Encoder, type TargetInf
 
 export type Learner =
   | { algo: 'tree'; name: string; maxDepth: number; minLeaf: number; minSplit: number; majority: number }
-  | { algo: 'knn'; name: string; k: number; metric: 'euclidean' | 'manhattan'; weights: 'uniform' | 'distance' }
+  | { algo: 'knn'; name: string; k: number; metric: 'euclidean' | 'manhattan' | 'chebyshev'; weights: 'uniform' | 'distance'; scale?: boolean }
   | { algo: 'logistic'; name: string; C: number }
-  | { algo: 'linear'; name: string; alpha: number }
+  | { algo: 'linear'; name: string; alpha: number; reg?: '' | 'none' | 'l2' | 'l1' }
 
 export interface TreeNode {
   n: number
@@ -36,7 +36,7 @@ export function train(l: Learner, data: Table): Model {
   if (t.n < 2) throw new Error('목표 값이 있는 행이 두 개 이상 필요합니다.')
   const y = needTarget(t).num
   if (ty.kind === 'cat' && new Set(y).size < 2) throw new Error(`목표 "${ty.name}"에 범주가 한 종류뿐이라 학습할 수 없습니다.`)
-  const encoder = fitEncoder(t, l.algo === 'knn' || l.algo === 'logistic')
+  const encoder = fitEncoder(t, (l.algo === 'knn' && l.scale !== false) || l.algo === 'logistic')
   const X = encode(encoder, t)
   const p = encoder.names.length
   const info: TargetInfo = { name: ty.name, kind: ty.kind as 'num' | 'cat', cats: ty.cats }
@@ -45,7 +45,7 @@ export function train(l: Learner, data: Table): Model {
     case 'tree': return { ...base, algo: 'tree', ...growTree(X, y, p, ty.kind === 'cat' ? ty.cats.length : 0, l) }
     case 'knn': return { ...base, algo: 'knn', X, y, k: Math.min(l.k, t.n), metric: l.metric, weights: l.weights }
     case 'logistic': return { ...base, algo: 'logistic', W: fitLogistic(X, y, p, ty.cats.length, l.C) }
-    case 'linear': return { ...base, algo: 'linear', ...fitLinear(X, y, p, l.alpha) }
+    case 'linear': return { ...base, algo: 'linear', ...fitLinear(X, y, p, l.reg === 'none' ? 0 : l.alpha, l.reg === 'l1') }
   }
 }
 
@@ -156,6 +156,7 @@ function nearest(m: Extract<Model, { algo: 'knn' }>, Q: Float64Array, o: number,
     let d = 0
     const b = i * p
     if (m.metric === 'manhattan') for (let j = 0; j < p; j++) d += Math.abs(m.X[b + j] - Q[o + j])
+    else if (m.metric === 'chebyshev') for (let j = 0; j < p; j++) d = Math.max(d, Math.abs(m.X[b + j] - Q[o + j]))
     else for (let j = 0; j < p; j++) { const e = m.X[b + j] - Q[o + j]; d += e * e }
     if (heap.length === m.k && d >= heap[m.k - 1].d) continue
     let a = heap.length
@@ -163,7 +164,7 @@ function nearest(m: Extract<Model, { algo: 'knn' }>, Q: Float64Array, o: number,
     heap.splice(a, 0, { i, d })
     if (heap.length > m.k) heap.pop()
   }
-  if (m.metric !== 'manhattan') for (const e of heap) e.d = Math.sqrt(e.d)
+  if (m.metric === 'euclidean') for (const e of heap) e.d = Math.sqrt(e.d)
   return heap
 }
 
@@ -251,9 +252,9 @@ function lbfgs(f: (x: Float64Array, g: Float64Array) => number, x: Float64Array,
   return x
 }
 
-/* ── 선형 회귀(최소제곱, 선택적으로 L2) ───────────── */
+/* ── 선형 회귀(최소제곱, 선택적으로 L2나 L1) ───────────── */
 
-function fitLinear(X: Float64Array, y: Float64Array, p: number, alpha: number) {
+function fitLinear(X: Float64Array, y: Float64Array, p: number, alpha: number, lasso = false) {
   const n = y.length
   const mx = new Float64Array(p)
   let my = 0
@@ -269,8 +270,11 @@ function fitLinear(X: Float64Array, y: Float64Array, p: number, alpha: number) {
     for (let j = 0; j < p; j++) r[j] = (X[i * p + j] - mx[j]) / sc[j]
     for (let j = 0; j < p; j++) { b[j] += r[j] * (y[i] - my); for (let k = 0; k <= j; k++) A[j][k] += r[j] * r[k] }
   }
-  for (let j = 0; j < p; j++) { A[j][j] += alpha / sc[j] ** 2 + 1e-10; for (let k = 0; k < j; k++) A[k][j] = A[j][k] }
-  const coef = Array.from(cholesky(A, b), (v, j) => v / sc[j])
+  for (let j = 0; j < p; j++) for (let k = 0; k < j; k++) A[k][j] = A[j][k]
+  let z: Float64Array
+  if (lasso && alpha > 0) z = descend(A, b, sc.map(v => (n * alpha) / v))
+  else { for (let j = 0; j < p; j++) A[j][j] += alpha / sc[j] ** 2 + 1e-10; z = cholesky(A, b) }
+  const coef = Array.from(z, (v, j) => v / sc[j])
   let intercept = my
   coef.forEach((c, j) => { intercept -= c * mx[j] })
   let sse = 0, sst = 0
@@ -281,6 +285,26 @@ function fitLinear(X: Float64Array, y: Float64Array, p: number, alpha: number) {
     sst += (y[i] - my) ** 2
   }
   return { coef, intercept, r2: sst > 0 ? 1 - sse / sst : 0 }
+}
+
+/** L1 규제: 계수를 하나씩 풀며 벌점보다 약한 것은 0으로 만든다(좌표 하강법). */
+function descend(A: Float64Array[], b: Float64Array, pen: Float64Array) {
+  const p = b.length
+  const w = new Float64Array(p)
+  const scale = Math.max(1e-12, ...b.map(Math.abs))
+  for (let it = 0; it < 20_000; it++) {
+    let moved = 0
+    for (let j = 0; j < p; j++) {
+      if (A[j][j] < 1e-12) continue
+      let g = b[j]
+      for (let k = 0; k < p; k++) if (k !== j) g -= A[j][k] * w[k]
+      const v = (Math.sign(g) * Math.max(0, Math.abs(g) - pen[j])) / A[j][j]
+      moved = Math.max(moved, Math.abs(v - w[j]))
+      w[j] = v
+    }
+    if (moved < 1e-11 * scale) break
+  }
+  return w
 }
 
 function cholesky(A: Float64Array[], b: Float64Array) {

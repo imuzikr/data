@@ -6,7 +6,7 @@ import type { Condition } from '../engine/types'
 import { openDataFile, safeName, toast } from '../store'
 import { download } from '../storage'
 import { Grid } from './Grid'
-import { names, useSet, type ViewProps } from './parts'
+import { Check, Seg, names, useSet, type ViewProps } from './parts'
 
 const KIND = { num: '숫자', cat: '범주', text: '글자' } as const
 const ROLES = [['feature', '특성'], ['target', '목표'], ['meta', '메타'], ['skip', '제외']] as const
@@ -130,10 +130,11 @@ export function RowsView({ id, s, view }: ViewProps) {
   const t: Table = view.table
   const conds: Condition[] = s.conds
   const put = (i: number, p: Partial<Condition>) => set({ conds: conds.map((c, k) => (k === i ? { ...c, ...p } : c)) })
-  const ops = (c?: Column) => [...(c?.kind === 'num' ? ['>', '≥', '<', '≤', '=', '≠'] : c?.kind === 'text' ? ['포함', '=', '≠'] : ['=', '≠']).map(o => [o, ({ '=': '같음', '≠': '다름', '>': '보다 큼', '≥': '이상', '<': '보다 작음', '≤': '이하' } as Record<string, string>)[o] ?? o]), ['known', '값이 있음'], ['missing', '비어 있음']]
+  const ops = (c?: Column) => [...(c?.kind === 'num' ? ['>', '≥', '<', '≤', '사이', '=', '≠'] : c?.kind === 'text' ? ['포함', '=', '≠'] : ['=', '≠']).map(o => [o, ({ '=': '같음', '≠': '다름', '>': '보다 큼', '≥': '이상', '<': '보다 작음', '≤': '이하' } as Record<string, string>)[o] ?? o]), ['known', '값이 있음'], ['missing', '비어 있음']]
   const fresh = (n: string): Condition => { const c = t.cols.find(c => c.name === n)!; return { col: n, op: ops(c)[0][0], value: c.kind === 'cat' ? c.cats[0] : '' } }
   return (
     <div className="body">
+      {conds.length > 1 && <Seg label="조건이 여럿일 때" value={s.any ? 'any' : 'all'} options={[['all', '모두 맞는 행'], ['any', '하나라도 맞는 행']]} onChange={v => set({ any: v === 'any' })} />}
       {!conds.length && <p className="lead">조건이 없어 모든 행이 지나갑니다. 조건을 더해 보세요.</p>}
       <ul className="conds">
         {conds.map((c, i) => {
@@ -144,6 +145,7 @@ export function RowsView({ id, s, view }: ViewProps) {
               <select aria-label="조건" value={c.op} onChange={e => put(i, { op: e.target.value })}>{ops(col).map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
               {c.op === 'known' || c.op === 'missing' ? <span /> : col?.kind === 'cat'
                 ? <select aria-label="값" value={c.value} onChange={e => put(i, { value: e.target.value })}>{col.cats.map(k => <option key={k}>{k}</option>)}</select>
+                : c.op === '사이' ? <span className="between"><input aria-label="부터" type="number" step="any" value={c.value} placeholder="부터" onChange={e => put(i, { value: e.target.value })} /><input aria-label="까지" type="number" step="any" value={c.value2 ?? ''} placeholder="까지" onChange={e => put(i, { value2: e.target.value })} /></span>
                 : <input aria-label="값" type={col?.kind === 'num' ? 'number' : 'text'} step="any" value={c.value} placeholder="값" onChange={e => put(i, { value: e.target.value })} />}
               <button aria-label="조건 지우기" onClick={() => set({ conds: conds.filter((_, k) => k !== i) })}><X size={17} /></button>
             </li>
@@ -151,8 +153,9 @@ export function RowsView({ id, s, view }: ViewProps) {
         })}
       </ul>
       <button className="ghost" onClick={() => set({ conds: [...conds, fresh(t.cols[0].name)] })}><Plus size={17} />조건 더하기</button>
+      <Check label="거른 뒤 남지 않은 범주는 목록에서 빼기" on={s.purge} set={purge => set({ purge })} />
       <div className="split" aria-label={`맞는 행 ${view.match}, 나머지 ${t.n - view.match}`}><i style={{ flexGrow: view.match }} /><i style={{ flexGrow: t.n - view.match }} /></div>
-      <p className="lead">모든 조건에 맞는 행 <b>{view.match.toLocaleString()}</b>개, 나머지 {(t.n - view.match).toLocaleString()}개</p>
+      <p className="lead">{s.any && conds.length > 1 ? '하나라도 맞는' : '모든 조건에 맞는'} 행 <b>{view.match.toLocaleString()}</b>개, 나머지 {(t.n - view.match).toLocaleString()}개</p>
     </div>
   )
 }

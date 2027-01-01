@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { Maximize, Minus, Plus } from 'lucide-react'
 import { fmt } from '../core/table'
 import type { Model, TreeNode } from '../ml/models'
-import { Pick, Seg, Slide, paint, ramp, useSet, useSize, type ViewProps } from './parts'
+import { Check, Pick, Seg, Slide, paint, ramp, useSet, useSize, type ViewProps } from './parts'
 
 const Guide = ({ view, children }: { view: any; children: ReactNode }) => (
   <p className="note">{children}{!view?.model && <> 데이터를 이으면 학습된 모델도 나옵니다. <b>모델 평가</b>에는 데이터 없이 바로 이어도 돼요.</>}</p>
@@ -25,10 +25,12 @@ export function KnnView({ id, s, view }: ViewProps) {
   const set = useSet(id)
   return (
     <div className="body">
-      <Guide view={view}>가장 비슷한 이웃들의 답을 보고 맞힙니다. 단위가 달라도 공평하게 비교하도록 값의 크기를 맞춥니다.</Guide>
+      <Guide view={view}>가장 비슷한 이웃들의 답을 보고 맞힙니다. </Guide>
       <Slide label="이웃 수(k)" value={s.k} min={1} max={50} onChange={k => set({ k })} help="작으면 예민하게, 크면 무디게 반응합니다." />
-      <Seg label="거리 재는 법" value={s.metric} options={[['euclidean', '직선 거리'], ['manhattan', '격자 거리']]} onChange={metric => set({ metric })} />
+      <Seg label="거리 재는 법" value={s.metric} options={[['euclidean', '직선 거리'], ['manhattan', '격자 거리'], ['chebyshev', '가장 큰 차이']]} onChange={metric => set({ metric })} />
       <Seg label="이웃의 영향력" value={s.weights} options={[['uniform', '모두 같게'], ['distance', '가까울수록 크게']]} onChange={weights => set({ weights })} />
+      <Check label="열마다 값의 크기 맞추기" on={s.scale} set={scale => set({ scale })} />
+      <p className="lead">끄면 몸무게(g)처럼 숫자가 큰 열이 거리를 좌우합니다. 켜고 끄며 점수를 비교해 보세요.</p>
     </div>
   )
 }
@@ -64,10 +66,12 @@ export function LogisticView({ id, s, view }: ViewProps) {
 export function LinearView({ id, s, view }: ViewProps) {
   const set = useSet(id)
   const m = view?.model as Extract<Model, { algo: 'linear' }> | undefined
+  const reg = s.reg || (s.alpha > 0 ? 'l2' : 'none')
   return (
     <div className="body">
       <Guide view={view}>특성마다 정해진 만큼 더하거나 빼서 숫자를 예측합니다.</Guide>
-      <Pick label="규제(L2)" value={String(s.alpha)} options={[['0', '없음'], ['0.1', '약하게 (0.1)'], ['1', '보통 (1)'], ['10', '강하게 (10)'], ['100', '아주 강하게 (100)']]} onChange={v => set({ alpha: +v })} />
+      <Seg label="규제" value={reg} options={[['none', '없음'], ['l2', '릿지 (L2)'], ['l1', '라쏘 (L1)']]} onChange={r => set({ reg: r, alpha: s.alpha || 1 })} />
+      {reg !== 'none' && <Slide label="규제의 세기" value={s.alpha} min={0.01} max={100} log onChange={alpha => set({ alpha })} help={reg === 'l1' ? '클수록 덜 중요한 특성의 계수를 아예 0으로 만듭니다.' : '클수록 모든 계수를 고르게 줄입니다.'} />}
       {m && <>
         <p className="figure"><b>{m.r2.toFixed(3)}</b><span>학습 데이터에서의 R²</span></p>
         <Coefs unit={`특성이 1 커질 때 "${m.target.name}"의 변화량입니다. 단위가 다르면 길이를 바로 비교할 수 없어요.`} list={m.encoder.names.map((n, j) => [n, m.coef[j]])} />

@@ -26,4 +26,18 @@ export const EXAMPLES: { name: string; about: string; graph: () => Graph }[] = [
       edges: [e('d', 'data', 's'), e('d', 'data', 'm'), e('d', 'data', 'p'), e('m', 'model', 'p', 'model'), e('d', 'data', 'e'), e('m', 'learner', 'e', 'learner'), e('k', 'learner', 'e', 'learner')],
     }),
   },
+  {
+    name: '학습용과 시험용 나누기', about: '데이터를 7:3으로 나눠, 처음 보는 데이터도 잘 맞히는지 확인합니다.',
+    graph: () => ({
+      nodes: [n('d', 'dataset', 0, 150, { id: 'penguins' }), n('i', 'impute', 190, 150), n('a', 'sampler', 380, 150, { stratify: true }), n('m1', 'tree', 600, 0), n('m2', 'knn', 600, 300), n('p', 'predict', 820, 150)],
+      edges: [e('d', 'data', 'i'), e('i', 'data', 'a'), e('a', 'sample', 'm1'), e('a', 'sample', 'm2'), e('a', 'rest', 'p'), e('m1', 'model', 'p', 'model'), e('m2', 'model', 'p', 'model')],
+    }),
+  },
+  {
+    name: '비슷한 것끼리 묶기', about: '품종을 모르는 척하고 묶은 결과를 실제 품종과 비교합니다.',
+    graph: () => ({
+      nodes: [n('d', 'dataset', 0, 150, { id: 'iris' }), n('c', 'corr', 210, 0), n('s1', 'scatter', 430, 0, {}, '상관이 큰 두 변수'), n('k', 'kmeans', 210, 250), n('s2', 'scatter', 430, 170, { color: '묶음' }, '묶음별 산점도'), n('b', 'dist', 430, 330, { col: '묶음', by: '품종' }, '묶음과 실제 품종')],
+      edges: [e('d', 'data', 'c'), e('c', 'data', 's1'), e('d', 'data', 'k'), e('k', 'data', 's2'), e('k', 'data', 'b')],
+    }),
+  },
 ]
