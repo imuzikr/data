@@ -3,7 +3,7 @@ import { Handle, NodeResizer, NodeToolbar, Position, useReactFlow, type Node, ty
 import { AArrowDown, AArrowUp, Bold, BoxSelect, ChevronDown, CircleHelp, Copy, Lightbulb, Link2, Link2Off, List as Bullets, ListChecks, ListOrdered, ListTodo, Minimize2, Minus, Pencil, Plus, StickyNote, Trash2, Type } from 'lucide-react'
 import { LISTS, MARK_COLORS, MAX_TEXT, NOTE, NOTE_COLORS, PICKS, SIZES, STAMP_MAX, STAMP_MIN, isMark, lines, stampStep, progress, recheck, type List, type Note, type NoteColor, type NoteKind, type Pick, type Size } from '../core/notes'
 import { arrowPath, ends, FOLD, folding, inside, spanned, type Point } from '../core/noteLayout'
-import { Nubs } from './Ties'
+import { Nubs, useAlone } from './Ties'
 import { attach, duplicate, editNote, foldNote, openNote, removeItems, toast, useStore } from '../store'
 
 export type NoteNode = Node<Note & Record<string, unknown>, 'note'>
@@ -101,7 +101,7 @@ const NoteView = memo(({ id, data, selected, dragging }: NodeProps<NoteNode>) =>
   const spec = NOTE[kind]
   const write = (patch: Partial<Note>) => editNote(id, patch, `note:${id}:${visit.current}:${Object.keys(patch)[0]}`)
   const [hint, setHint] = useState(false)
-  const size = data.size ?? 'md', list = data.list ?? 'plain'
+  const size = data.size ?? 'md', list = data.list ?? 'plain', alone = useAlone()
   const end = () => {
     if (useStore.getState().naming === id) useStore.setState({ naming: null })
     // 글자가 없는 제목은 보이지 않으므로 남기지 않는다.
@@ -110,8 +110,8 @@ const NoteView = memo(({ id, data, selected, dragging }: NodeProps<NoteNode>) =>
   }
   const paper = kind === 'memo' || kind === 'question'
   if (paper && data.collapsed) {
-    const Icon = kind === 'question' ? CircleHelp : list === 'check' ? ListTodo : StickyNote, first = lines(data.text).find(t => t.trim()) ?? spec.name
-    return <div className={`cnote tiny c-${color} ${selected ? 'sel' : ''}`} role="button" aria-label={`메모 펼치기: ${first}`} title={first} onClick={e => { if (!e.ctrlKey && !e.shiftKey && !e.metaKey && !useStore.getState().aiming) foldNote(id, false) }}><Icon size={25} /><Nubs id={id} /></div>
+    const Icon = kind === 'question' ? CircleHelp : list === 'check' ? ListTodo : Written, first = lines(data.text).find(t => t.trim()) ?? spec.name
+    return <div className={`cnote tiny c-${color} ${selected ? 'sel' : ''}`} role="button" aria-label={`메모 펼치기: ${first}`} title={first} onClick={e => { if (!e.ctrlKey && !e.shiftKey && !e.metaKey && !useStore.getState().aiming) foldNote(id, false) }}><Icon size={27} /><Nubs id={id} /></div>
   }
   return (
     <div className={`cnote k-${kind} c-${color} s-${size} ${data.bold ? 'bold' : ''} ${data.collapsed ? 'shut' : ''} ${selected ? 'sel' : ''} ${edit ? 'edit' : ''}`} style={{ minHeight: sizing ? '100%' : data.collapsed ? FOLD.h : data.h }}
@@ -127,9 +127,9 @@ const NoteView = memo(({ id, data, selected, dragging }: NodeProps<NoteNode>) =>
         ;(e.target as HTMLElement).blur()
         host?.focus({ preventScroll: true })
       }}>
-      {selected && !edit && !data.collapsed && <NodeResizer minWidth={spec.min[0]} minHeight={spec.min[1]} maxWidth={5000} maxHeight={5000} lineClassName="size-line" handleClassName="size-dot" onResizeStart={() => setSizing(true)}
+      {selected && alone && !edit && !data.collapsed && <NodeResizer minWidth={spec.min[0]} minHeight={spec.min[1]} maxWidth={5000} maxHeight={5000} lineClassName="size-line" handleClassName="size-dot" onResizeStart={() => setSizing(true)}
         onResizeEnd={(_, r) => { setSizing(false); const p = { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; if (p.x !== data.x || p.y !== data.y || p.w !== data.w || p.h !== data.h) editNote(id, p) }} />}
-      <Bar id={id} data={data} show={selected && !edit && !dragging && !sizing}>
+      <Bar id={id} data={data} show={selected && alone && !edit && !dragging && !sizing}>
         {kind === 'title' && <><Sizer data={data} set={s => editNote(id, { size: s })} less="글자 작게" more="글자 크게" /><Joiner id={id} data={data} /></>}
       </Bar>
       {kind !== 'area' && <Nubs id={id} />}
@@ -155,6 +155,9 @@ const NoteView = memo(({ id, data, selected, dragging }: NodeProps<NoteNode>) =>
 })
 export default NoteView
 
+/** 글이 적힌 메모지. 접은 설명 메모의 그림이다. */
+const Written = ({ size }: { size: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 14.5V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h9.5z" /><path d="M14.5 21v-4.5a2 2 0 0 1 2-2H21" /><path d="M7 7.6h10M7 11.4h10M7 15.2h3.800" strokeWidth={1.7} /></svg>
+
 /** 접은 영역에 무엇이 들었는지 알려 준다. 밖으로 이어진 선은 양옆의 점에 모인다. */
 function Folded({ area }: { area: Note }) {
   const { nodes, edges, notes } = useStore()
@@ -168,7 +171,7 @@ export const MarkView = memo(({ id, data, selected, dragging }: NodeProps<NoteNo
   const edit = useStore(s => s.naming === id)
   const flow = useReactFlow()
   const [pull, setPull] = useState<{ tail: Point; head: Point } | null>(null)
-  const size = data.size ?? 'md'
+  const size = data.size ?? 'md', alone = useAlone() && selected
   const done = useRef(false)
   const [sizing, setSizing] = useState(false)
   if (data.kind === 'stamp') {
@@ -181,8 +184,8 @@ export const MarkView = memo(({ id, data, selected, dragging }: NodeProps<NoteNo
     }
     return (
       <div className={`stamp c-${data.color} ${data.text.length > 2 ? 'long' : ''} ${selected ? 'sel' : ''}`} role="img" aria-label={`숫자 ${data.text}`}>
-        <Bar id={id} data={data} show={selected && !edit && !dragging && !sizing}><button aria-label="작게" title="작게" disabled={!stampStep(data.w, -1)} onClick={() => step(-1)}><Minus size={18} /></button><button aria-label="크게" title="크게 (모서리를 끌어도 돼요)" disabled={!stampStep(data.w, 1)} onClick={() => step(1)}><Plus size={18} /></button><Joiner id={id} data={data} /></Bar>
-        {selected && !edit && <NodeResizer keepAspectRatio minWidth={STAMP_MIN} minHeight={STAMP_MIN} maxWidth={STAMP_MAX} maxHeight={STAMP_MAX} lineClassName="size-line" handleClassName="size-dot" onResizeStart={() => setSizing(true)}
+        <Bar id={id} data={data} show={alone && !edit && !dragging && !sizing}><button aria-label="작게" title="작게" disabled={!stampStep(data.w, -1)} onClick={() => step(-1)}><Minus size={18} /></button><button aria-label="크게" title="크게 (모서리를 끌어도 돼요)" disabled={!stampStep(data.w, 1)} onClick={() => step(1)}><Plus size={18} /></button><Joiner id={id} data={data} /></Bar>
+        {alone && !edit && <NodeResizer keepAspectRatio minWidth={STAMP_MIN} minHeight={STAMP_MIN} maxWidth={STAMP_MAX} maxHeight={STAMP_MAX} lineClassName="size-line" handleClassName="size-dot" onResizeStart={() => setSizing(true)}
           onResizeEnd={(_, r) => { setSizing(false); const w = Math.round(r.width); if (w !== data.w) editNote(id, { x: Math.round(r.x), y: Math.round(r.y), w, h: w }) }} />}
         {edit ? <input className="nodrag nopan" aria-label="숫자 고치기" autoFocus defaultValue={data.text} maxLength={3} onFocus={e => { done.current = false; e.target.select() }} onBlur={e => end(e.target.value, true)}
           onKeyDown={e => { e.stopPropagation(); if (!e.nativeEvent.isComposing && (e.key === 'Enter' || e.key === 'Escape')) end(e.currentTarget.value, e.key === 'Enter') }} />
@@ -201,8 +204,8 @@ export const MarkView = memo(({ id, data, selected, dragging }: NodeProps<NoteNo
   }
   return (
     <div className={`arrow c-${data.color} ${selected ? 'sel' : ''}`} style={{ width: data.w, height: data.h }} role="img" aria-label="화살표">
-      <Bar id={id} data={data} show={selected && !dragging && !pull}><Sizer data={data} set={s => editNote(id, { size: s })} less="가늘게" more="굵게" /></Bar>
-      <svg width={data.w} height={data.h}><path className="hit" d={`M${tail.x - data.x} ${tail.y - data.y}L${head.x - data.x} ${head.y - data.y}`} /><path className="shape" d={d} />{selected && !dragging && <>{grip('tail')}{grip('head')}</>}</svg>
+      <Bar id={id} data={data} show={alone && !dragging && !pull}><Sizer data={data} set={s => editNote(id, { size: s })} less="가늘게" more="굵게" /></Bar>
+      <svg width={data.w} height={data.h}><path className="hit" d={`M${tail.x - data.x} ${tail.y - data.y}L${head.x - data.x} ${head.y - data.y}`} /><path className="shape" d={d} />{alone && !dragging && <>{grip('tail')}{grip('head')}</>}</svg>
     </div>
   )
 })

@@ -9,7 +9,7 @@ import { isMark, MARK_COLORS, NOTE, PICKS, stampStep, type NoteColor, type Pick 
 import { areaOf, arrowPath, carried, folding, holds, inside, shown, spanned, type Point, type Rect } from '../core/noteLayout'
 import { addMark, addNote, addWidget, attach, canConnect, connect, duplicate, editNote, fresh, moveNodes, openNote, openWindow, removeItems, rename, rewire, tieId, toast, useStore } from '../store'
 import { COLOR, Tile } from './icons'
-import { Ties, canTie, type Tied } from './Ties'
+import { Ties, canTie, type Tied, Many } from './Ties'
 import { NodeMenu, type NodeActs, type NodeMenuAt } from './NodeMenu'
 import NoteView, { MarkView, NotePicks, preset, type NoteNode } from './Notes'
 
@@ -217,6 +217,7 @@ export function Canvas() {
   }
   const [ctx, setCtx] = useState<NodeMenuAt | null>(null)
   const closeCtx = useCallback(() => setCtx(null), [])
+  const [boxing, setBoxing] = useState(false)
   const press = useRef({ x: 0, y: 0, moved: false, held: false, popup: false, rim: false, timer: 0 })
   /** 고른 위젯 위에서 열면 고른 것 모두에, 아니면 그 위젯 하나에 쓰는 메뉴를 연다. */
   const openCtx = (id: string, x: number, y: number) => {
@@ -364,7 +365,8 @@ export function Canvas() {
         if (e.pointerType === 'mouse' && !e.button) tapStamp(e)
       }}
       // 손가락은 떼고 나서 클릭이 따로 오므로, 먼저 찍으면 그 클릭이 방금 찍은 숫자를 고른다.
-      onClickCapture={e => { if ((e.nativeEvent as PointerEvent).pointerType !== 'mouse') tapStamp(e) }} onPointerCancelCapture={() => clearTimeout(press.current.timer)}
+      // 길게 눌러 메뉴를 연 손을 뗄 때 생기는 클릭은 누른 것으로 치지 않는다. 접은 메모가 펼쳐지지 않게 한다.
+      onClickCapture={e => { if (press.current.held) { press.current.held = false; return e.stopPropagation() } if ((e.nativeEvent as PointerEvent).pointerType !== 'mouse') tapStamp(e) }} onPointerCancelCapture={() => clearTimeout(press.current.timer)}
       onDragOver={e => { if (e.dataTransfer.types.includes('application/x-dstudio')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' } }}
       onDrop={e => {
         const type = e.dataTransfer.getData('application/x-dstudio')
@@ -373,7 +375,8 @@ export function Canvas() {
         const p = flow.screenToFlowPosition({ x: e.clientX, y: e.clientY })
         addWidget(type, Math.round(p.x - 60), Math.round(p.y - 32))
       }}>
-      <ReactFlow<AnyNode>
+      <Many.Provider value={boxing || nodes.filter(n => n.selected).length > 1}><ReactFlow<AnyNode>
+        onSelectionStart={() => setBoxing(true)} onSelectionEnd={() => setBoxing(false)}
         nodes={nodes} edges={edges as any} nodeTypes={nodeTypes} edgeTypes={edgeTypes as any}
         onNodesChange={c => {
           // 상자를 끌어 고를 때 영역은 통째로 들어와야 골라진다. 영역 안에서 위젯만 고르는 일이 더 많다.
@@ -430,7 +433,7 @@ export function Canvas() {
       >
         <Background variant={BackgroundVariant.Dots} gap={22} size={1.6} color="#d9dce3" />
         <Ties all={tiesOf(nodes)} />
-      </ReactFlow>
+      </ReactFlow></Many.Provider>
       {!gn.length && !gm.length && <div className="blank"><h2>빈 캔버스예요</h2><p>{touch
         ? <>위젯 목록에서 <b>예제 데이터</b>나 <b>파일</b>을 눌러 시작하세요.<br />위젯 옆의 반원을 끌면 선으로 이을 수 있어요.</>
         : <>왼쪽에서 <b>예제 데이터</b>나 <b>파일</b>을 끌어다 놓으며 시작하세요.<br />빈 곳을 오른쪽 클릭하면 위젯을 바로 찾을 수 있어요.</>}</p></div>}

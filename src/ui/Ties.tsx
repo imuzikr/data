@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { createContext, useContext, useRef } from 'react'
 import { Position, ViewportPortal, getBezierPath, useReactFlow } from '@xyflow/react'
 import { Trash2 } from 'lucide-react'
 import { NOTE, type NoteKind } from '../core/notes'
@@ -34,10 +34,13 @@ export function usePull(id: string) {
     onDoubleClick: (e: React.MouseEvent) => e.stopPropagation(),
   }
 }
-/** 메모 양옆의 연결점 */
+/** 하나만 골랐는지. 여러 개를 함께 골랐거나 상자를 끌어 고르는 중이면 하나씩 고치는 도구를 띄우지 않는다. */
+export const Many = createContext(false)
+export const useAlone = () => !useContext(Many)
+/** 메모 양옆의 연결점. 평소에는 메모지만 보이고, 마우스를 올리거나 고르면 나온다. */
 export function Nubs({ id }: { id: string }) {
-  const pull = usePull(id)
-  return <>{(['left', 'right'] as const).map(s => <i key={s} className={`nub at-${s} nodrag nopan`} aria-label="위젯에 이을 연결점" title="끌어서 위젯에 이어요" {...pull} />)}</>
+  const pull = usePull(id), live = useStore(s => s.tying?.id === id), alone = useAlone()
+  return <>{(['left', 'right'] as const).map(s => <i key={s} className={`nub at-${s} ${live ? 'on' : alone ? '' : 'many'} nodrag nopan`} aria-label="위젯에 이을 연결점" title="끌어서 위젯에 이어요" {...pull} />)}</>
 }
 
 export interface Tied { id: string; kind: NoteKind; box: Rect; to?: { id: string; box: Rect } }
