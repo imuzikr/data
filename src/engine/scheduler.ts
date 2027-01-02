@@ -61,7 +61,9 @@ export class Scheduler {
     const title = node.title || SPEC[node.type].name
     const ups = links.map(l => `${l.in}<${l.out}@${this.cache.get(l.from)?.sig ?? ''}`)
     const file = node.settings.fileId ? this.files.has(node.settings.fileId) : ''
-    return { title, sig: hash(JSON.stringify([node.id, node.type, SPEC[node.type].cat === 'model' ? title : '', node.settings, file, ups])) }
+    // 표를 어떻게 보일지는 결과와 상관없으므로, 바꿔도 뒤의 위젯까지 다시 계산하지 않는다.
+    const settings = node.type === 'table' ? { ...node.settings, bars: 0, tint: 0 } : node.settings
+    return { title, sig: hash(JSON.stringify([node.id, node.type, SPEC[node.type].cat === 'model' ? title : '', settings, file, ups])) }
   }
 }
 

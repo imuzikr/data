@@ -17,10 +17,11 @@ const show = (c: Column, i: number) => { const v = cell(c, i); return c.kind ===
 const clamp = (v: number, a: number, b: number) => Math.round(Math.max(a, Math.min(b, v)))
 
 /** 보이는 행만 그리는 표. 수만 행도 가볍게 넘길 수 있다. */
-export function Grid({ t, selected, onSelect, drawn }: { t: Table; selected?: Set<number>; onSelect?: (ids: number[]) => void; drawn?: Map<string, Drawn> }) {
+export interface Sort { c: string; d: 1 | -1 }
+export function Grid({ t, selected, onSelect, drawn, bars = true, tint, order: held }: { t: Table; selected?: Set<number>; onSelect?: (ids: number[]) => void; drawn?: Map<string, Drawn>; /** 숫자 아래에 크기를 막대로 그린다 */ bars?: boolean; /** 행마다 옅게 깔 색 */ tint?: (i: number) => string | undefined; /** 정렬을 밖에서 쥘 때 */ order?: [Sort | null, (s: Sort | null) => void] }) {
   const [ref, { h }] = useSize<HTMLDivElement>()
   const [top, setTop] = useState(0)
-  const [sort, setSort] = useState<{ c: string; d: 1 | -1 } | null>(null)
+  const own = useState<Sort | null>(null), [sort, setSort] = held ?? own
   const last = useRef(-1)
   const ranges = useMemo(() => new Map(t.cols.map(c => [c.name, c.kind === 'num' ? extent(c.num) : null])), [t])
   const order = useMemo(() => {
@@ -70,14 +71,14 @@ export function Grid({ t, selected, onSelect, drawn }: { t: Table; selected?: Se
         <span role="columnheader" />
         {t.cols.map(c => (
           <button role="columnheader" key={c.name} className={`${c.role} ${drawn?.get(c.name)?.cls ?? ''}`} title={`${c.name} 순서로 정렬`}
-            onClick={() => setSort(s => (s?.c !== c.name ? { c: c.name, d: 1 } : s.d === 1 ? { c: c.name, d: -1 } : null))}>
+            onClick={() => setSort(sort?.c !== c.name ? { c: c.name, d: 1 } : sort.d === 1 ? { c: c.name, d: -1 } : null)}>
             <b>{drawn?.get(c.name)?.title ?? c.name}</b>{BADGE[c.role] && <em>{BADGE[c.role]}</em>}{sort?.c === c.name && (sort.d === 1 ? <ArrowUp size={13} /> : <ArrowDown size={13} />)}
           </button>
         ))}
       </div>
       <div style={{ height: t.n * H, position: 'relative' }}>
         {order.slice(from, to).map((i, k) => (
-          <div role="row" key={i} tabIndex={onSelect ? 0 : undefined} aria-selected={onSelect ? !!selected?.has(t.ids[i]) : undefined} className={hot?.has(t.ids[i]) ? 'tr hot' : 'tr'} style={{ gridTemplateColumns: cols, width: full, top: (from + k) * H }}
+          <div role="row" key={i} tabIndex={onSelect ? 0 : undefined} aria-selected={onSelect ? !!selected?.has(t.ids[i]) : undefined} className={`tr ${hot?.has(t.ids[i]) ? 'hot' : ''} ${tint?.(i) ? 'tint' : ''}`} style={{ gridTemplateColumns: cols, width: full, top: (from + k) * H, '--tint': tint?.(i) } as React.CSSProperties}
             onClick={e => pick(from + k, e)} onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); pick(from + k, e) } }}>
             <span className="no">{t.ids[i] + 1}</span>
             {t.cols.map(c => {
@@ -87,7 +88,7 @@ export function Grid({ t, selected, onSelect, drawn }: { t: Table; selected?: Se
               const r = ranges.get(c.name)
               if (v === '') return <span key={c.name} className="na">비어 있음</span>
               if (c.kind === 'cat') return <span key={c.name}><i style={{ background: c.role === 'feature' ? '#c3c8d2' : paint(c.num[i]) }} />{v}</span>
-              if (r) return <span key={c.name} className="num" title={cell(c, i)} style={{ '--w': `${r[1] > r[0] ? ((c.num[i] - r[0]) / (r[1] - r[0])) * 100 : 0}%` } as React.CSSProperties}>{v}</span>
+              if (r) return <span key={c.name} className={bars ? 'num' : 'num flat'} title={cell(c, i)} style={{ '--w': `${r[1] > r[0] ? ((c.num[i] - r[0]) / (r[1] - r[0])) * 100 : 0}%` } as React.CSSProperties}>{v}</span>
               return <span key={c.name} title={v}>{v}</span>
             })}
           </div>

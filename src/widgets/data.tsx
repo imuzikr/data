@@ -1,12 +1,13 @@
-import { useRef, useState } from 'react'
-import { Copy, Download, FileUp, Plus, X } from 'lucide-react'
-import { toCSV, type Column, type Table } from '../core/table'
+import { useMemo, useRef, useState } from 'react'
+import { Copy, Download, FileUp, ListRestart, Plus, X } from 'lucide-react'
+import { features, target, toCSV, type Column, type Table } from '../core/table'
+import { extent } from '../core/stats'
 import { DATASETS } from '../datasets'
 import type { Condition } from '../engine/types'
 import { openDataFile, safeName, toast } from '../store'
 import { download } from '../storage'
-import { Grid } from './Grid'
-import { Check, Seg, names, useSet, type ViewProps } from './parts'
+import { Grid, type Sort } from './Grid'
+import { Check, Seg, names, paint, ramp, useSet, type ViewProps } from './parts'
 
 const KIND = { num: '숫자', cat: '범주', text: '글자' } as const
 const ROLES = [['feature', '특성'], ['target', '목표'], ['meta', '메타'], ['skip', '제외']] as const
@@ -72,14 +73,47 @@ export function DatasetView({ id, s }: ViewProps) {
   )
 }
 
+/** 표에 무엇이 들었는지 한 줄로 알려 준다. */
+function TableInfo({ t }: { t: Table }) {
+  const f = features(t), y = target(t), meta = t.cols.filter(c => c.role === 'meta')
+  const gaps = useMemo(() => {
+    let cells = 0
+    const rows = new Set<number>()
+    for (const c of t.cols) for (let i = 0; i < t.n; i++) if (c.kind === 'text' ? !c.text[i] : Number.isNaN(c.num[i])) { cells++; rows.add(i) }
+    return { cells, rows: rows.size }
+  }, [t])
+  const list = (l: Column[]) => l.map(c => c.name).join(', '), kinds = (['num', 'cat'] as const).flatMap(k => { const n = f.filter(c => c.kind === k).length; return n ? `${KIND[k]} ${n}` : [] }).join(', ')
+  return (
+    <dl className="facts">
+      <div><dt>행</dt><dd><b>{t.n.toLocaleString()}개</b></dd></div>
+      <div className={gaps.cells ? 'warn' : ''}><dt>결측치</dt><dd>{gaps.cells ? <><b>{gaps.cells.toLocaleString()}개</b> <small>{gaps.rows.toLocaleString()}행에 있음</small></> : '없음'}</dd></div>
+      <div title={list(f)}><dt>특성</dt><dd>{f.length ? <><b>{f.length}개</b> <small>{kinds}</small></> : '없음'}</dd></div>
+      <div title={y?.name}><dt>목표</dt><dd>{y ? <><b>{y.name}</b> <small>{y.kind === 'cat' ? `범주 ${y.cats.length}개` : '숫자'}</small></> : '없음'}</dd></div>
+      <div title={list(meta)}><dt>메타</dt><dd>{meta.length ? <b>{meta.length}개</b> : '없음'}</dd></div>
+    </dl>
+  )
+}
 export function TableView({ id, s, view }: ViewProps) {
   const set = useSet(id)
   const t: Table = view.table
   const sel = new Set<number>(s.sel)
+  const sort = useState<Sort | null>(null), y = target(t)
+  const sorted = !!sort[0] && t.cols.some(c => c.name === sort[0]!.c)
+  const tint = useMemo(() => {
+    if (!y || !s.tint) return undefined
+    const [a, b] = y.kind === 'num' ? extent(y.num) : [0, 0]
+    return (i: number) => (Number.isNaN(y.num[i]) ? undefined : y.kind === 'cat' ? paint(y.num[i]) : ramp(b > a ? (y.num[i] - a) / (b - a) : 0.5))
+  }, [t, s.tint])
   return (
     <div className="body flush">
-      <Grid t={t} selected={sel} onSelect={ids => set({ sel: ids })} />
-      <footer><span>{t.n.toLocaleString()}행 · {t.cols.length}열</span>{sel.size ? <><b>{sel.size.toLocaleString()}행 선택</b><button onClick={() => set({ sel: [] })}>선택 지우기</button></> : <span>행을 누르면 골라서 다음 위젯으로 보낼 수 있어요.</span>}</footer>
+      <TableInfo t={t} />
+      <div className="options">
+        <Check label="숫자를 막대로 보기" on={s.bars} off={!t.cols.some(c => c.kind === 'num')} set={bars => set({ bars })} />
+        <Check label={y?.kind === 'num' ? '목표 값으로 색칠' : '목표 범주로 색칠'} on={s.tint && !!y} off={!y} set={tint => set({ tint })} />
+        <button className="ghost" aria-label="원래 순서로" title="정렬하기 전의 순서로 되돌리기" disabled={!sorted} onClick={() => sort[1](null)}><ListRestart size={16} /><span>원래 순서로</span></button>
+      </div>
+      <Grid t={t} selected={sel} onSelect={ids => set({ sel: ids })} bars={s.bars} tint={tint} order={sort} />
+      <footer>{sel.size ? <><b>{sel.size.toLocaleString()}행 선택</b><button onClick={() => set({ sel: [] })}>선택 지우기</button></> : <span>행을 누르면 골라서 다음 위젯으로 보낼 수 있어요.</span>}</footer>
     </div>
   )
 }
