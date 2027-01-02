@@ -36,6 +36,8 @@ function NameInput({ id, value }: { id: string; value: string }) {
     }} />
 }
 
+/** 괄호 안의 영어 이름이 두 줄로 갈라지지 않게 한다. */
+const whole = (name: string) => name.replace(/\([^)]*\)/g, m => m.replaceAll(' ', '\u00a0'))
 const Bead = memo(({ id, data, selected, dragging }: NodeProps<BeadNode>) => {
   const spec = SPEC[data.type]
   const r = useStore(s => s.results[id])
@@ -58,7 +60,7 @@ const Bead = memo(({ id, data, selected, dragging }: NodeProps<BeadNode>) => {
         {status === 'ready' && <em className="set" aria-label="학습기 준비" title="데이터 없이 학습기 설정만 보내고 있어요"><Settings2 size={13} /></em>}
         {status === 'held' && <em className="look" aria-label="확인 필요">!</em>}
       </div>
-      {naming ? <NameInput id={id} value={data.title || spec.name} /> : <strong>{data.title || spec.name}</strong>}
+      {naming ? <NameInput id={id} value={data.title || spec.name} /> : <strong>{whole(data.title || spec.name)}</strong>}
       <small title={r?.summary}>{r?.summary}</small>
     </div>
   )

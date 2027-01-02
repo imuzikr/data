@@ -5,7 +5,7 @@ import { cell } from '../src/core/table'
 import { rng } from '../src/core/stats'
 
 const S = (cols: object[], rows: string[][]) => readSheet({ cols, rows })
-describe('데이터 직접 입력', () => {
+describe('데이터 입력', () => {
   it('적은 값에서 종류를 알아내고, 빈 줄은 빼되 줄 번호는 지킨다', () => {
     const t = sheetTable('반', S([{ name: '이름' }, { name: '키' }, { name: '성별', target: true }], [['민준', '162', '남'], ['', '', ''], ['서연', '', '여'], ['도윤', '1,071', '남'], ['하은', '150.5', '여']]))!
     expect(t.cols.map(c => [c.kind, c.role])).toEqual([['text', 'meta'], ['num', 'feature'], ['cat', 'target']])
@@ -42,7 +42,7 @@ describe('데이터 직접 입력', () => {
     expect(oddCells(s, 1)).toEqual([]); expect(oddCells(s, 2)).toEqual([])
   })
 })
-describe('점 찍어 데이터 만들기', () => {
+describe('데이터 그리기', () => {
   it('쓴 무리만 목표의 범주가 된다', () => {
     const t = dotTable('점', [[1, 2, 3], [3, 4, 1], [5, 6, 3]], true)!
     expect(t.cols[2].cats).toEqual(['나', '라'])

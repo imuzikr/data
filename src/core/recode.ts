@@ -2,7 +2,7 @@ import { uniqueName } from './names'
 import { extent, mean, present, sd } from './stats'
 import { catCol, fmt, numCol, type Column, type Table } from './table'
 
-/* ── 범주를 숫자로 ───────────────────────────────── */
+/* ── 범주 인코딩 (Continuize) ───────────────────────────────── */
 
 export type CatWay = 'onehot' | 'drop' | 'order' | 'keep' | 'remove'
 export type NumWay = 'keep' | 'std' | 'unit'

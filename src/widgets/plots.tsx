@@ -258,7 +258,7 @@ export function ViolinView({ id, s, view }: ViewProps) {
         <Slide label="부드럽게" value={s.wide} min={0.3} max={2} step={0.1} show={x => `${x}배`} onChange={wide => set({ wide })} />
         <div className="looks in"><Check label="상자 겹치기" on={!!s.box} set={box => set({ box })} /></div>
       </div>
-      <Side min={64} n={d.list.length} names={d.list.map(l => l.name)} y={v.name} range={d.range} label={`${v.name}의 바이올린 그림`}>
+      <Side min={64} n={d.list.length} names={d.list.map(l => l.name)} y={v.name} range={d.range} label={`${v.name}의 바이올린 플롯`}>
         {(at, slot, ys) => d.list.map((l, i) => {
           const X = at(i), W = Math.min(90, slot * 0.44), c = g ? shade(g, l.name, l.k) : '#2e86de', top = Math.max(...l.curve)
           const pts = l.curve.map((p, j) => [(p / d.top) * W, ys(d.range[0] + ((d.range[1] - d.range[0]) * j) / 100), p] as const).filter(p => p[2] > top * 0.004)
@@ -384,7 +384,7 @@ export function SilhouetteView({ id, s, view }: ViewProps) {
         <div className="looks in"><Check label="숫자 크기 맞추기" on={s.scale} set={scale => set({ scale })} /></div>
       </div>
       <div className="plot scroll" ref={ref}>
-        {w > 180 && <svg width={w} height={H} role="img" aria-label="실루엣 그림">
+        {w > 180 && <svg width={w} height={H} role="img" aria-label="실루엣 플롯">
           <g className="axes">{ticks(e[0], e[1], w / 90).map(v => <g key={v}><line x1={xs(v)} x2={xs(v)} y1={6} y2={H - 40} style={v === 0 ? { stroke: '#9aa1b3' } : undefined} /><text x={xs(v)} y={H - 24} textAnchor="middle">{fmt(v)}</text></g>)}<text className="name" x={(L + w) / 2} y={H - 5} textAnchor="middle">실루엣</text></g>
           {parts.map(p => {
             const top = y, hh = 30 + (flex * p.v.length) / view.used, r = hh / p.v.length

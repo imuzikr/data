@@ -28,5 +28,8 @@ test('간격을 고르게 하면 양 끝은 그대로다', () => {
 })
 test('예전 기본 이름에 번호만 붙은 것은 새 이름이 된다', () => {
   expect(renamed('데이터 표 (1)')).toBe('데이터 테이블 (1)')
+  expect(renamed('범주를 숫자로 (2)')).toBe('범주 인코딩 (Continuize) (2)')
+  expect(renamed('묶어서 계산 (1)')).toBe('그룹별 집계 (Group by) (1)')
+  expect(renamed('계산 열 만들기')).toBe('수식')
   expect(renamed('데이터 표 정리')).toBe('데이터 표 정리')
 })

@@ -50,6 +50,7 @@ main { flex: 1; display: flex; min-height: 0; }
 .jump { display: none; }
 .shelf .items { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; }
 .shelf .items button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 7px 1px 6px; border-radius: 13px; font-size: 13px; line-height: 1.22; font-weight: 520; word-break: keep-all; cursor: grab; }
+.shelf .items button small { display: block; font-size: 11.5px; letter-spacing: -.02em; }
 .shelf .items button:hover { background: #fff; box-shadow: 0 2px 10px #1f254714; }
 .shelf .ds-widget { transition: transform .16s; }
 .shelf .items button:hover .ds-widget { transform: translateY(-2px) scale(1.05); }
@@ -282,7 +283,7 @@ output { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums
 .weighs { display: grid; gap: 3px; } .weighs li { display: grid; grid-template-columns: minmax(84px, 32%) 1fr 52px; gap: 11px; align-items: center; font-size: 14px; min-height: 26px; } .weighs span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 560; } .weighs b { text-align: right; font-variant-numeric: tabular-nums; }
 .weighs div { position: relative; height: 17px; } .weighs i { position: absolute; height: 100%; min-width: 2px; border-radius: 4px; background: var(--c); } .weighs i.neg { background: #dd4f78; } .weighs u { position: absolute; top: 8px; height: 1.5px; background: var(--ink); opacity: .6; } .weighs u::before, .weighs u::after { content: ''; position: absolute; top: -4px; width: 1.5px; height: 9px; background: var(--ink); } .weighs u::after { right: 0; }
 
-/* 열 통계, 범주를 숫자로, 구간 나누기, 묶어서 계산, 계산 열 */
+/* 열 통계, 범주 인코딩 (Continuize), 구간 나누기, 묶어서 계산, 계산 열 */
 .sums { flex: 1 1 0 !important; overflow: auto; min-height: 90px; } .sums table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
 .sums thead th { position: sticky; top: 0; z-index: 1; background: #fff; border-bottom: 1px solid #cfd3dc; font-size: 13.5px; font-weight: 600; color: #4a5068; white-space: nowrap; } .sums thead th:first-child { left: 0; z-index: 2; } .sums thead button { display: inline-flex; align-items: center; gap: 4px; padding: 8px 10px; font-weight: 620; } .sums thead button:hover { color: var(--ink); background: var(--shelf); } .sums thead th:nth-child(n+3) { text-align: right; }
 .sums td { padding: 4px 10px; text-align: right; border-bottom: 1px solid #f0f1f4; white-space: nowrap; } .sums tbody th { position: sticky; left: 0; background: #fff; text-align: left; padding: 5px 10px; border-bottom: 1px solid #f0f1f4; max-width: 170px; } .sums tbody th b { display: block; font-weight: 620; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sums tbody th small { font-weight: 450; color: var(--soft); font-size: 12.5px; }

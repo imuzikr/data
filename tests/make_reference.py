@@ -79,7 +79,7 @@ E_ = lambda f: f.apply(lambda v: v.astype("category").cat.codes)
 out["nominal"] = CategoricalNB().fit(E_(c[["a", "b"]]), c.y).predict_proba(E_(c[["a", "b"]])).tolist()
 d = load("penguins").select_dtypes("number")
 out["corr"] = {m: d.corr(m).values.tolist() for m in ("pearson", "spearman")}
-# 막대그래프, 열 통계, 묶어서 계산, 구간 나누기, 범주를 숫자로, 바이올린, 실루엣, ROC, 속성 중요도
+# 막대그래프, 열 통계, 묶어서 계산, 구간 나누기, 범주 인코딩 (Continuize), 바이올린, 실루엣, ROC, 속성 중요도
 d = load("penguins"); n = d.select_dtypes("number"); v = d["몸무게(g)"]
 g = n.groupby([d["종"], d["섬"]])
 w = (v - v.min()) / (v.max() - v.min())

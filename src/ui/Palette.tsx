@@ -89,7 +89,7 @@ export function Palette() {
                   {shown && items.map(w => (
                     <button key={w.type} draggable onClick={() => add(w.type)} onPointerEnter={() => setTip(w)} onFocus={() => setTip(w)}
                       onDragStart={e => { e.dataTransfer.setData('application/x-dstudio', w.type); e.dataTransfer.effectAllowed = 'copy'; const b = e.currentTarget.querySelector('img')!; e.dataTransfer.setDragImage(b, 22, 22) }}>
-                      <Tile type={w.type} size={44} flat />{w.name}
+                      <Tile type={w.type} size={44} flat />{w.name.includes(' (') ? <span>{w.name.split(' (')[0]} <small>({w.name.split(' (')[1]}</small></span> : w.name}
                     </button>
                   ))}
                 </div>
@@ -98,7 +98,7 @@ export function Palette() {
           })}
           {!found.length && <p className="none">"{q}"에 맞는 위젯이 없어요.</p>}
         </div>
-        <p className="tip">{tip ? <><b>{tip.name}</b> <small>{tip.en}</small><br />{tip.hint}</> : <>위젯을 캔버스에 놓고 선으로 이으세요.<br />위젯 오른쪽 클릭: 이름 변경, 제거<br />빈 곳 끌기: 여러 개 선택<br />오른쪽 버튼 끌기: 화면 이동</>}</p>
+        <p className="tip">{tip ? <><b>{tip.name}</b> {!tip.name.includes(tip.en) && <small>{tip.en}</small>}<br />{tip.hint}</> : <>위젯을 캔버스에 놓고 선으로 이으세요.<br />위젯 오른쪽 클릭: 이름 변경, 제거<br />빈 곳 끌기: 여러 개 선택<br />오른쪽 버튼 끌기: 화면 이동</>}</p>
       </aside>
     </>
   )

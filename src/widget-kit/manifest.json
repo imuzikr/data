@@ -290,7 +290,7 @@
     "waitingSmall": "waiting/small/columnstats.webp"
   },
   "encode": {
-    "name": "범주를 숫자로",
+    "name": "범주 인코딩 (Continuize)",
     "category": "변환",
     "color": "#DD4F78",
     "englishName": "Categorical Encoding",
@@ -310,7 +310,7 @@
     "waitingSmall": "waiting/small/discretize.webp"
   },
   "groupby": {
-    "name": "묶어서 계산",
+    "name": "그룹별 집계 (Group by)",
     "category": "변환",
     "color": "#DD4F78",
     "englishName": "Group By",
@@ -320,7 +320,7 @@
     "waitingSmall": "waiting/small/groupby.webp"
   },
   "formula": {
-    "name": "계산 열 만들기",
+    "name": "수식",
     "category": "변환",
     "color": "#DD4F78",
     "englishName": "Calculated Column",
@@ -360,7 +360,7 @@
     "waitingSmall": "waiting/small/heatmap.webp"
   },
   "violin": {
-    "name": "바이올린 그림",
+    "name": "바이올린 플롯",
     "category": "시각화",
     "color": "#2E86DE",
     "englishName": "Violin Plot",
@@ -370,7 +370,7 @@
     "waitingSmall": "waiting/small/violin.webp"
   },
   "silhouette": {
-    "name": "실루엣 그림",
+    "name": "실루엣 플롯",
     "category": "시각화",
     "color": "#2E86DE",
     "englishName": "Silhouette Plot",
@@ -400,7 +400,7 @@
     "waitingSmall": "waiting/small/importance.webp"
   },
   "input": {
-    "name": "데이터 직접 입력",
+    "name": "데이터 입력",
     "category": "데이터",
     "color": "#EF8E1B",
     "englishName": "Data Input",
@@ -411,7 +411,7 @@
     "waitingSmall": "waiting/small/input.webp"
   },
   "paint": {
-    "name": "점 찍어 데이터 만들기",
+    "name": "데이터 그리기",
     "category": "데이터",
     "color": "#EF8E1B",
     "englishName": "Paint Data",
