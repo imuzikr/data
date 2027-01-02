@@ -59,6 +59,13 @@ describe('워크플로 엔진', () => {
     expect(state.p.view.table.n).toBe(state.r.view.match)
     expect(state.p.view.scores[0].scores.ca).toBeGreaterThan(0.95)
   })
+  it('값을 정하지 않은 조건은 행을 거르지 않는다', async () => {
+    const { go, state } = setup()
+    const rows = async (...conds: object[]) => { await go({ nodes: [node('d', 'dataset', { id: 'penguins' }), node('r', 'rows', { conds })], edges: [edge('d', 'data', 'r', 'data')] }); return state.r.view.match }
+    const blank = [{ col: '몸무게(g)', op: '>', value: '' }, { col: '몸무게(g)', op: '사이', value: '1', value2: '' }, { col: '섬', op: '=', value: '' }]
+    expect(await rows(...blank)).toBe(344)
+    expect(await rows(...blank, { col: '종', op: '=', value: '아델리' })).toBe(152)
+  })
   it('연결 방법을 알맞게 고른다', () => {
     expect(pairings('dataset', 'test')[0].in.id).toBe('data')
     expect(pairings('tree', 'test')[0].out.id).toBe('learner')

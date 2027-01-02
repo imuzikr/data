@@ -376,6 +376,7 @@ const put = (id, type, settings = {}) => N.push({ id, type, x: 300 * (N.length %
 const tie = (from, to, out = 'data', into = 'data') => E.push({ id: `${from}-${to}-${into}`, from, out, to, in: into })
 put('d', 'dataset', { id: 'penguins' })
 for (const k of ['stats', 'bar', 'line', 'violin', 'heatmap', 'silhouette', 'continuize', 'discretize', 'groupby', 'formula', 'logistic', 'test', 'importance']) { put(k, k); tie('d', k) }
+put('pick', 'rows'); tie('d', 'pick')
 put('roc', 'roc'); tie('logistic', 'test', 'learner', 'learner'); tie('test', 'roc', 'eval', 'eval'); tie('logistic', 'importance', 'model', 'model')
 await page.locator('input[type=file]').first().setInputFiles({ name: 'twelve.dstudio', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ v: 1, name: '열둘', nodes: N, edges: E })) })
 await says('ROC 곡선', /^AUC 0\.9|^AUC 1/)
@@ -386,6 +387,17 @@ for (const [name, sel] of [['열 통계', '.spark rect'], ['막대그래프', '.
   await page.locator(`.win ${sel}`).first().waitFor({ state: 'attached' })
   await close()
 }
+// 모든 열을 한 번에 더해도 값을 고르기 전에는 행이 줄지 않고, 고른 조건만 쓰인다.
+await open('행 선택')
+await page.getByRole('button', { name: '모든 열 추가' }).click()
+assert.equal(await page.locator('.conds li').count(), 7)
+await says('행 선택', /^344행 중 344행/)
+await page.getByLabel('값', { exact: true }).last().selectOption('아델리')
+await says('행 선택', /^344행 중 152행/)
+await page.getByRole('button', { name: '모두 지우기' }).click()
+await says('행 선택', /^344행 중 344행/)
+assert.equal(await page.locator('.conds li').count(), 0)
+await close()
 // 단추로 식을 만들면 새 열이 생기고, 잘못 쓰면 까닭을 알려 준다.
 await open('수식')
 const expr = page.getByLabel('식', { exact: true })

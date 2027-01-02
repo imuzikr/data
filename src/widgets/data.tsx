@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { Copy, Download, FileUp, ListRestart, Plus, X } from 'lucide-react'
+import { Copy, Download, FileUp, ListPlus, ListRestart, Plus, Trash2, X } from 'lucide-react'
 import { features, target, toCSV, type Column, type Table } from '../core/table'
 import { extent } from '../core/stats'
 import { DATASETS } from '../datasets'
@@ -159,6 +159,7 @@ export function ColumnsView({ id, s, view }: ViewProps) {
   )
 }
 
+const MOST = 40
 export function RowsView({ id, s, view }: ViewProps) {
   const set = useSet(id)
   const t: Table = view.table
@@ -166,6 +167,15 @@ export function RowsView({ id, s, view }: ViewProps) {
   const put = (i: number, p: Partial<Condition>) => set({ conds: conds.map((c, k) => (k === i ? { ...c, ...p } : c)) })
   const ops = (c?: Column) => [...(c?.kind === 'num' ? ['>', '≥', '<', '≤', '사이', '=', '≠'] : c?.kind === 'text' ? ['포함', '=', '≠'] : ['=', '≠']).map(o => [o, ({ '=': '같음', '≠': '다름', '>': '보다 큼', '≥': '이상', '<': '보다 작음', '≤': '이하' } as Record<string, string>)[o] ?? o]), ['known', '값이 있음'], ['missing', '비어 있음']]
   const fresh = (n: string): Condition => { const c = t.cols.find(c => c.name === n)!; return { col: n, op: ops(c)[0][0], value: c.kind === 'cat' ? c.cats[0] : '' } }
+  // 값을 아직 적지 않은 조건은 계산에서도 건너뛴다.
+  const idle = (c: Condition) => { const k = t.cols.find(x => x.name === c.col)?.kind; return !k || (c.op !== 'known' && c.op !== 'missing' && (c.value === '' || (c.op === '사이' && !c.value2))) }
+  const skipped = conds.filter(idle).length, used = conds.length - skipped
+  const rest = t.cols.filter(c => !conds.some(x => x.col === c.name))
+  /** 아직 조건이 없는 열마다 빈 조건을 하나씩 놓는다. 값을 골라야 걸러지므로 더하기만 해서는 행이 줄지 않는다. */
+  const addAll = () => {
+    set({ conds: [...conds, ...rest.slice(0, MOST).map(c => ({ ...fresh(c.name), value: '' }))] })
+    if (rest.length > MOST) toast(`열이 많아 ${MOST}개만 더했어요. 한 번 더 누르면 이어서 더해요.`)
+  }
   return (
     <div className="body">
       {conds.length > 1 && <Seg label="조건이 여럿일 때" value={s.any ? 'any' : 'all'} options={[['all', '모두 맞는 행'], ['any', '하나라도 맞는 행']]} onChange={v => set({ any: v === 'any' })} />}
@@ -178,7 +188,7 @@ export function RowsView({ id, s, view }: ViewProps) {
               <select aria-label="열" value={c.col} onChange={e => put(i, fresh(e.target.value))}>{!col && <option>{c.col}</option>}{names(t).map(n => <option key={n}>{n}</option>)}</select>
               <select aria-label="조건" value={c.op} onChange={e => put(i, { op: e.target.value })}>{ops(col).map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
               {c.op === 'known' || c.op === 'missing' ? <span /> : col?.kind === 'cat'
-                ? <select aria-label="값" value={c.value} onChange={e => put(i, { value: e.target.value })}>{col.cats.map(k => <option key={k}>{k}</option>)}</select>
+                ? <select aria-label="값" value={c.value} onChange={e => put(i, { value: e.target.value })}>{c.value === '' && <option value="">고르기</option>}{col.cats.map(k => <option key={k}>{k}</option>)}</select>
                 : c.op === '사이' ? <span className="between"><input aria-label="부터" type="number" step="any" value={c.value} placeholder="부터" onChange={e => put(i, { value: e.target.value })} /><input aria-label="까지" type="number" step="any" value={c.value2 ?? ''} placeholder="까지" onChange={e => put(i, { value2: e.target.value })} /></span>
                 : <input aria-label="값" type={col?.kind === 'num' ? 'number' : 'text'} step="any" value={c.value} placeholder="값" onChange={e => put(i, { value: e.target.value })} />}
               <button aria-label="조건 지우기" onClick={() => set({ conds: conds.filter((_, k) => k !== i) })}><X size={17} /></button>
@@ -186,10 +196,14 @@ export function RowsView({ id, s, view }: ViewProps) {
           )
         })}
       </ul>
-      <button className="ghost" onClick={() => set({ conds: [...conds, fresh(t.cols[0].name)] })}><Plus size={17} />조건 더하기</button>
+      <div className="row three">
+        <button className="ghost" onClick={() => set({ conds: [...conds, fresh(t.cols[0].name)] })}><Plus size={17} />조건 추가</button>
+        <button className="ghost" disabled={!rest.length} title="조건이 없는 열마다 빈 조건을 하나씩 더해요" onClick={addAll}><ListPlus size={17} />모든 열 추가</button>
+        <button className="ghost" disabled={!conds.length} onClick={() => set({ conds: [] })}><Trash2 size={16} />모두 지우기</button>
+      </div>
       <Check label="거른 뒤 남지 않은 범주는 목록에서 빼기" on={s.purge} set={purge => set({ purge })} />
-      <div className="split" aria-label={`맞는 행 ${view.match}, 나머지 ${t.n - view.match}`}><i style={{ flexGrow: view.match }} /><i style={{ flexGrow: t.n - view.match }} /></div>
-      <p className="lead">{s.any && conds.length > 1 ? '하나라도 맞는' : '모든 조건에 맞는'} 행 <b>{view.match.toLocaleString()}</b>개, 나머지 {(t.n - view.match).toLocaleString()}개</p>
+      <div className="sum-up"><div className="split" aria-label={`맞는 행 ${view.match}, 나머지 ${t.n - view.match}`}><i style={{ flexGrow: view.match }} /><i style={{ flexGrow: t.n - view.match }} /></div>
+      <p className="lead">{!used ? '지나가는' : s.any && used > 1 ? '하나라도 맞는' : '모든 조건에 맞는'} 행 <b>{view.match.toLocaleString()}</b>개, 나머지 {(t.n - view.match).toLocaleString()}개{skipped > 0 && <small>값을 정하지 않은 조건 {skipped}개는 건너뛰어요.</small>}</p></div>
     </div>
   )
 }

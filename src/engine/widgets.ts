@@ -43,7 +43,7 @@ export const WIDGETS: WidgetSpec[] = [
   { type: 'save', name: '데이터 저장', en: 'Save Data', cat: 'data', hint: '결과를 CSV 파일로 내보냅니다.', inputs: [data()], outputs: [], defaults: { name: '' }, size: [380, 260] },
 
   { type: 'columns', name: '열 선택', en: 'Select Columns', cat: 'transform', hint: '쓸 열을 고르고 맞힐 목표를 정합니다.', inputs: [data()], outputs: [data()], defaults: { roles: {} }, size: [500, 440] },
-  { type: 'rows', name: '행 선택', en: 'Select Rows', cat: 'transform', hint: '조건에 맞는 행만 남깁니다.', inputs: [data()], outputs: [data('match', '맞는 데이터'), data('rest', '나머지 데이터')], defaults: { conds: [], any: false, purge: false }, size: [560, 380] },
+  { type: 'rows', name: '행 선택', en: 'Select Rows', cat: 'transform', hint: '조건에 맞는 행만 남깁니다.', inputs: [data()], outputs: [data('match', '맞는 데이터'), data('rest', '나머지 데이터')], defaults: { conds: [], any: false, purge: false }, size: [580, 540] },
   { type: 'sampler', name: '데이터 샘플러', en: 'Data Sampler', cat: 'transform', hint: '행을 무작위로 뽑아 둘로 나눕니다. 학습용과 시험용을 나눌 때 씁니다.', inputs: [data()], outputs: [data('sample', '뽑은 데이터'), data('rest', '나머지 데이터')], defaults: { mode: 'pct', pct: 70, size: 50, replace: false, folds: 10, unused: 1, fixed: false, seed: 42, stratify: true }, size: [470, 560] },
   { type: 'merge', name: '데이터 합치기', en: 'Merge Data', cat: 'transform', hint: '데이터를 옆으로 붙여 열을 늘리거나, 아래로 이어 붙여 행을 늘립니다.', inputs: [data(), data('extra', '추가 데이터', { many: true })], outputs: [data()], defaults: { way: 'side', mode: 'left', on: [], columns: 'all', source: true }, size: [600, 600] },
   { type: 'groupby', name: '그룹별 집계 (Group by)', en: 'Group by', cat: 'transform', hint: '반별 평균처럼 집단마다 평균, 합계, 행 수를 구합니다.', inputs: [data()], outputs: [data()], defaults: { keys: [], values: null, stats: ['mean', 'count'] }, size: [560, 560] },
