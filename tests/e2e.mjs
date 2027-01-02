@@ -71,7 +71,7 @@ await says('혼동 행렬', /틀린 예측/)
 // 산점도에서 고른 점이 다음 표로 전달되고, 되돌릴 수 있다.
 await open('산점도')
 const plot = await page.locator('.plot').boundingBox()
-await page.mouse.move(plot.x + 58, plot.y + plot.height - 120)
+await page.mouse.move(plot.x + 58, plot.y + plot.height - 160)
 await page.mouse.down()
 await page.mouse.move(plot.x + 220, plot.y + plot.height - 46, { steps: 4 })
 await page.mouse.up()
@@ -211,7 +211,7 @@ assert.ok(await page.locator('img.ds-widget').evaluateAll(l => l.every(i => i.co
 
 // 산점도 꾸미기: 그림은 바뀌지만 상관계수와 뒤로 보내는 값은 그대로다.
 await open('산점도')
-await page.getByRole('button', { name: '꾸미기' }).click()
+await page.getByRole('button', { name: '꾸미기', expanded: true }).waitFor()
 await page.getByLabel('추세선').check()
 const rText = () => page.locator('.win text.r').allTextContents()
 const ink = () => page.locator('.win .plot canvas').evaluate(c => c.toDataURL())

@@ -1,3 +1,4 @@
+import { about } from './about'
 import { run, type Files, type Inputs } from './run'
 import type { Table } from '../core/table'
 import type { EvalResult } from '../ml/evaluate'
@@ -47,7 +48,7 @@ export class Scheduler {
           const r = run(node.type, title, node.settings, inputs, this.files)
           // 행 번호를 새로 매긴 표에는 어디서 온 번호인지 적어 둔다. 창끼리 같은 행을 함께 강조할 때 쓴다.
           for (const p of spec.outputs) { const t = p.type === 'data' && (r.outputs[p.id] as Table | undefined); if (t && !t.root) t.root = `${node.id}:${p.id}:${sig}` }
-          done = { outputs: r.outputs, state: { status: r.status ?? 'done', summary: r.summary, view: r.view, flow: flowOf(r.outputs, spec.outputs) } }
+          done = { outputs: r.outputs, state: { status: r.status ?? 'done', summary: r.summary, view: r.view, flow: flowOf(r.outputs, spec.outputs), about: about(node.type, node.settings, inputs, r) } }
         } catch (e) {
           done = { outputs: {}, state: { status: 'error', summary: (e as Error).message } }
         }

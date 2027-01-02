@@ -90,7 +90,7 @@ export function run(type: string, title: string, s: Settings, inp: Inputs, files
     case 'sampler': {
       const t = table()
       const r = sample(t, s as any)
-      return { outputs: { sample: r.pick, rest: r.rest }, view: { n: t.n, pick: r.pick.n, rest: r.rest.n, target: target(t)?.kind === 'cat' ? target(t)!.name : '' }, summary: `${r.pick.n.toLocaleString()}행 뽑음 · 나머지 ${r.rest.n.toLocaleString()}행` }
+      return { outputs: { sample: r.pick, rest: r.rest }, view: { table: r.pick, n: t.n, pick: r.pick.n, rest: r.rest.n, target: target(t)?.kind === 'cat' ? target(t)!.name : '' }, summary: `${r.pick.n.toLocaleString()}행 뽑음 · 나머지 ${r.rest.n.toLocaleString()}행` }
     }
     case 'merge': {
       const a = table(), b = inp.extra[0] as Table

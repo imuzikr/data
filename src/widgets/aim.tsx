@@ -118,7 +118,16 @@ const big = (v: number) => { const r = +v.toPrecision(4); return Math.abs(r) >= 
 const signed = (v: number) => `${v < 0 ? '−' : '+'} ${fmt(Math.abs(+v.toPrecision(3)))}`
 const formula = (l: Aim, x: string, y: string) => <>{y} = {l.a < 0 ? '−' : ''}{fmt(Math.abs(+l.a.toPrecision(3)))} × {x} {signed(l.b)}</>
 
-export function AimPanel({ aim, x, y, versus, square, set, tweak }: { aim: Aimed; x: string; y: string; versus: boolean; square: boolean; set: (p: Record<string, unknown>) => void; tweak: (p: Record<string, unknown>) => void }) {
+export function AimOptions({ aim, versus, square, set }: { aim: Aimed; versus: boolean; square: boolean; set: (p: Record<string, unknown>) => void }) {
+  const { eq } = aim
+  return <>
+    <div className="seg" role="group" aria-label="선을 움직이는 방법">
+      <button aria-pressed={!eq} onClick={() => set({ by: 'hand' })}>손잡이로</button><button aria-pressed={!!eq} onClick={() => set({ by: 'eq' })}>식과 슬라이더로</button></div>
+    <Check label="컴퓨터의 선과 비교" on={versus} set={versus => set({ versus })} />{aim.rows.length <= 150 && <Check label="오차를 사각형으로" on={square} set={square => set({ square })} />}
+  </>
+}
+
+export function AimPanel({ aim, x, y, versus, tweak }: { aim: Aimed; x: string; y: string; versus: boolean; tweak: (p: Record<string, unknown>) => void }) {
   const { eq } = aim
   const more = aim.autoSum > 0 ? aim.mineSum / aim.autoSum - 1 : aim.mineSum > 0 ? Infinity : 0
   const [text, type] = useState<string | null>(null)
@@ -126,15 +135,12 @@ export function AimPanel({ aim, x, y, versus, square, set, tweak }: { aim: Aimed
   const taken = [x]
   return (
     <div className="aim">
-      <div className="ways"><div className="seg" role="group" aria-label="선을 움직이는 방법">
-        <button aria-pressed={!eq} onClick={() => set({ by: 'hand' })}>손잡이로</button><button aria-pressed={!!eq} onClick={() => set({ by: 'eq' })}>식과 슬라이더로</button></div>
-        {eq && <label className="fx"><span>y =</span><input type="text" aria-label="선의 식" autoComplete="off" autoCapitalize="off" spellCheck={false} aria-invalid={!!aim.problem} value={text ?? eq.expr} onChange={e => { type(e.target.value); edit({ expr: e.target.value }) }} onBlur={() => type(null)} /></label>}</div>
+      {eq && <label className="fx"><span>y =</span><input type="text" aria-label="선의 식" autoComplete="off" autoCapitalize="off" spellCheck={false} aria-invalid={!!aim.problem} value={text ?? eq.expr} onChange={e => { type(e.target.value); edit({ expr: e.target.value }) }} onBlur={() => type(null)} /></label>}
       {aim.problem && <p className="warn">{aim.problem}{aim.unknown && !badName(aim.unknown, [...taken, ...eq!.sliders.map(s => s.name)]) && <button className="make" onClick={() => edit({ sliders: [...eq!.sliders, newSlider(aim.unknown)] })}>{aim.unknown} 슬라이더 만들기</button>}</p>}
       {eq && <Sliders list={eq.sliders} taken={taken} onChange={(sliders, was) => edit({ sliders, ...(was ? { expr: renameIn(eq.expr, ...was) } : {}) })} />}
       {!aim.problem && <div className="eq mine"><i /><b>내 선</b><span>{eq ? <small className="key">x는 {x}, y는 {y}</small> : formula(aim.mine, x, y)}</span><em>오차 제곱의 합 {big(aim.mineSum)}</em></div>}
       {versus && aim.auto && <div className="eq auto"><i /><b>컴퓨터의 선</b><span>{formula(aim.auto, x, y)}</span><em>오차 제곱의 합 {big(aim.autoSum)}</em></div>}
-      <div className="looks in"><Check label="컴퓨터의 선과 비교" on={versus} set={versus => set({ versus })} />{aim.rows.length <= 150 && <Check label="오차를 사각형으로" on={square} set={square => set({ square })} />}
-        {versus && aim.auto && !aim.problem && <small>{more < -0.005 ? '내 선의 오차가 더 작아요!' : more < 0.01 ? '컴퓨터의 선과 거의 같아요!' : Number.isFinite(more) ? `내 선의 오차가 ${more >= 1 ? `${fmt(+(more + 1).toFixed(1))}배예요.` : `${Math.round(more * 100)}% 더 커요.`}` : ''}</small>}</div>
+      {versus && aim.auto && !aim.problem && <small>{more < -0.005 ? '내 선의 오차가 더 작아요!' : more < 0.01 ? '컴퓨터의 선과 거의 같아요!' : Number.isFinite(more) ? `내 선의 오차가 ${more >= 1 ? `${fmt(+(more + 1).toFixed(1))}배예요.` : `${Math.round(more * 100)}% 더 커요.`}` : ''}</small>}
     </div>
   )
 }

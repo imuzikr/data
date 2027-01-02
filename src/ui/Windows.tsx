@@ -5,6 +5,7 @@ import { useLinked } from '../widgets/parts'
 import type { Table } from '../core/table'
 import { closeWindow, highlight, openWindow, placeWindow, rename, useStore, type Win } from '../store'
 import { VIEWS } from '../widgets'
+import { About } from '../widgets/Frame'
 import { COLOR, Mini, Tile } from './icons'
 
 /** 한 창에서 난 오류가 앱 전체를 멈추지 않게 막는다. */
@@ -65,7 +66,7 @@ function Window({ w, z }: { w: Win; z: number }) {
       </header>
       {state?.status === 'error' && <p className="alert" role="alert">{state.summary}</p>}
       {state?.status === 'waiting' && !always && <div className="empty"><Tile type={node.type} ready={false} /><p>{state.summary}</p><small>{spec.hint}</small></div>}
-      {(always || (state?.view && state.status !== 'error' && state.status !== 'waiting')) && <Guard><View id={node.id} s={node.settings} view={state?.status === 'error' ? undefined : state?.view} /></Guard>}
+      {(always || (state?.view && state.status !== 'error' && state.status !== 'waiting')) && <Guard><About.Provider value={state?.status === 'error' || state?.status === 'waiting' ? undefined : state?.about}><View id={node.id} s={node.settings} view={state?.status === 'error' ? undefined : state?.view} /></About.Provider></Guard>}
       <span className="grip" onPointerDown={e => drag(e, (dx, dy) => placeWindow(w.id, { w: Math.max(300, w.w + dx), h: Math.max(220, w.h + dy) }))} />
     </section>
   )

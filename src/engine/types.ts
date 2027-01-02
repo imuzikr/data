@@ -13,6 +13,9 @@ export interface GNode { id: string; type: string; x: number; y: number; title?:
 export interface GEdge { id: string; from: string; out: string; to: string; in: string }
 export interface Graph { nodes: GNode[]; edges: GEdge[] }
 
+/** 창 왼쪽 위에 보이는 정보 한 줄. value가 비면 '없음'으로 보인다. */
+export interface Fact { label: string; value: string; sub?: string; warn?: boolean; title?: string }
+
 export interface RunResult { outputs: Record<string, Payload | undefined>; view?: any; summary: string; /** 적지 않으면 done */ status?: 'held' | 'ready' | 'waiting' }
 export interface NodeState {
   /** ready: 데이터 없이 학습기 설정만 내보냈다. 아직 배운 것은 없다.
@@ -22,6 +25,8 @@ export interface NodeState {
   view?: any
   /** 출력마다 지금 흐르는 양. 아직 내보내지 않은 출력은 없다. */
   flow?: Record<string, string>
+  /** base는 들어온 데이터나 모델, made는 이 위젯이 만든 결과 */
+  about?: { base: Fact[]; made: Fact[] }
 }
 
 export type ToWorker =

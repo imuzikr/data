@@ -3,6 +3,7 @@ import { Plus, Target, X } from 'lucide-react'
 import { fill, headed, oddCells, readPaste, readSheet, SHEET_COLS, SHEET_ROWS, type Sheet } from '../core/sheet'
 import type { Settings } from '../engine/types'
 import { setSettings, toast } from '../store'
+import { Frame } from './Frame'
 import { useLinked, useSize, type ViewProps } from './parts'
 
 const H = 36
@@ -89,7 +90,7 @@ export function InputView({ id, s, view }: ViewProps) {
   const used = rows.filter(r => r.some(v => v)).length
   const change = (f: (s: Sheet) => Sheet) => { commit(); save(readSheet(f(now.current))) }
   return (
-    <div className="body flush">
+    <Frame flush>
       <div className="sheet" ref={ref} onScroll={e => setTop(e.currentTarget.scrollTop)}>
         <div className="line head" style={{ gridTemplateColumns: grid, width: wide }}>
           <span />
@@ -114,6 +115,6 @@ export function InputView({ id, s, view }: ViewProps) {
         ? <><b>{at.r + 1}행</b><button onPointerDown={e => e.preventDefault()} onClick={() => { const r = at.r; change(s => ({ ...s, rows: [...s.rows.slice(0, r), s.cols.map(() => ''), ...s.rows.slice(r)] })); go(r, at.c) }}>위에 빈 줄 넣기</button><button onPointerDown={e => e.preventDefault()} onClick={() => { const r = at.r; pen.current = null; setDraft(null); change(s => ({ ...s, rows: s.rows.filter((_, i) => i !== r) })); if (r >= now.current.rows.length) setAt(null) }}>이 줄 지우기</button></>
         : <span>{used ? `${used.toLocaleString()}행 · ${cols.length}열` : 'Enter를 누르면 아래 칸으로 가요.'}</span>}
         <span className="by-mouse">엑셀이나 구글 시트에서 복사해 붙여 넣을 수도 있어요.</span></footer>
-    </div>
+    </Frame>
   )
 }

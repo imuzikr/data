@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Dices, Plus, X } from 'lucide-react'
 import { fmt, josa, type Column } from '../core/table'
 import { ROW, type Pair } from '../core/ops'
+import { Frame, Part } from './Frame'
 import { Grid } from './Grid'
 import { Check, Pick, Seg, Slide, paint, useSet, type ViewProps } from './parts'
 
@@ -40,7 +41,7 @@ export function SamplerView({ id, s, view }: ViewProps) {
   const set = useSet(id)
   const again = s.mode === 'boot' || (s.mode === 'size' && s.replace)
   return (
-    <div className="body">
+    <Frame side={<Part title="뽑는 방법">
       <Choices label="뽑는 방법" value={s.mode} list={WAYS} onChange={mode => set({ mode })}>{v => (
         v === 'pct' ? <div className="sub"><Slide label="뽑을 비율" value={s.pct} min={5} max={95} step={5} onChange={pct => set({ pct })} show={x => `${x}%`} /></div>
           : v === 'size' ? <div className="sub"><Num label="뽑을 행 수" value={s.size} min={1} max={1_000_000} onChange={size => set({ size })} />
@@ -49,14 +50,14 @@ export function SamplerView({ id, s, view }: ViewProps) {
             : v === 'cv' ? <div className="sub two"><Num label="묶음 수" value={s.folds} min={2} max={50} onChange={folds => set({ folds, unused: Math.min(s.unused, folds) })} /><Num label="빼 둘 묶음 번호" value={s.unused} min={1} max={s.folds} onChange={unused => set({ unused })} /></div>
               : null
       )}</Choices>
-      <div className="stack">
         <Check label="항상 같은 결과로 뽑기" on={s.fixed} set={fixed => set({ fixed, seed: fixed ? 42 : roll() })} />
         <Check label={view.target ? `목표 "${view.target}"의 비율 유지하기` : '목표의 비율 유지하기 (목표가 범주일 때)'} on={s.stratify && !again && !!view.target} off={again || !view.target} set={stratify => set({ stratify })} />
-      </div>
-      {!s.fixed && <button className="cta" onClick={() => set({ seed: roll() })}><Dices size={18} />다시 뽑기</button>}
+      {!s.fixed && <button className="cta wide" onClick={() => set({ seed: roll() })}><Dices size={18} />다시 뽑기</button>}
+    </Part>}>
       <div className="split" aria-hidden="true"><i style={{ flexGrow: view.pick }} /><i style={{ flexGrow: view.rest }} /></div>
       <p className="lead">뽑은 데이터 <b>{view.pick.toLocaleString()}행</b>, 나머지 데이터 <b>{view.rest.toLocaleString()}행</b>. 연결선의 이름표를 누르면 어느 쪽을 보낼지 바꿀 수 있어요.</p>
-    </div>
+      {view.table.n > 0 && <Grid t={view.table} />}
+    </Frame>
   )
 }
 
@@ -80,22 +81,22 @@ export function MergeView({ id, s, view }: ViewProps) {
     <button key={v} aria-pressed={s.way === v} onClick={() => set({ way: v })}>{art}<span><b>{name}</b><small>{about}</small></span></button>
   ))}</div>
   if (s.way === 'stack') return (
-    <div className="body">
+    <Frame side={<Part title="옵션">
       {way}
       <Seg label="남길 열" value={s.columns} options={[['all', '모든 열'], ['both', '모두에 다 있는 열만']]} onChange={columns => set({ columns })} />
       <Check label="어느 데이터에서 왔는지 ‘출처’ 열 더하기" on={s.source} set={source => set({ source })} />
+    </Part>}>
       {view.problem ? <p className="alert">{view.problem}</p> : view.sizes && <>
         <p className="lead">{view.sizes.map((n: number) => `${n.toLocaleString()}행`).join(' + ')} = <b>{view.table.n.toLocaleString()}행</b>. 연결선을 더 이으면 세 개 이상도 쌓을 수 있어요.</p>
         {view.partial.length > 0 && <p className="note">이름이 같은 열끼리 맞췄어요. 한쪽에만 있는 열은 {s.columns === 'all' ? '빈칸을 두고 남겼어요' : '뺐어요'}: {view.partial.join(', ')}</p>}
         {view.changed.length > 0 && <p className="note">데이터마다 종류(숫자, 범주, 글자)가 달라서 글자로 맞춘 열이 있어요: {view.changed.join(', ')}</p>}
         <Grid t={view.table} />
       </>}
-    </div>
+    </Frame>
   )
   return (
-    <div className="body">
+    <Frame side={<Part title="옵션">
       {way}
-      {view.extras > 1 && <p className="note">옆으로 붙이기는 추가 데이터를 하나만 써요. 먼저 이은 것만 붙였습니다.</p>}
       <Choices label="합치는 방법" value={s.mode} list={MERGE} onChange={mode => set({ mode })} />
       <div className="field"><span>짝을 맞출 기준</span>
         <ul className="pairs">{pairs.map((p, i) => (
@@ -108,13 +109,15 @@ export function MergeView({ id, s, view }: ViewProps) {
         ))}</ul>
       </div>
       <button className="ghost" onClick={() => set({ on: [...pairs, [ROW, ROW]] })}><Plus size={17} />기준 더하기</button>
+    </Part>}>
+      {view.extras > 1 && <p className="note">옆으로 붙이기는 추가 데이터를 하나만 써요. 먼저 이은 것만 붙였습니다.</p>}
       {view.problem ? <p className="alert">{view.problem}</p> : <>
         <p className="lead">데이터 {view.left.toLocaleString()}행 가운데 <b>{view.matched.toLocaleString()}행</b>이 짝을 찾았어요.{view.added > 0 && ` 추가 데이터에만 있던 ${view.added.toLocaleString()}행도 더했어요.`}</p>
         {view.many > 0 && <p className="note">{s.mode === 'left' ? `추가 데이터에 같은 값이 여러 번 나와서 ${view.many.toLocaleString()}행은 첫 번째 짝만 붙였어요.` : `짝이 여럿인 ${view.many.toLocaleString()}행은 짝마다 한 행씩 만들었어요.`}</p>}
         {!view.matched && <p className="note">짝이 하나도 없어요. 두 데이터에서 같은 값이 들어 있는 열을 골라 주세요.</p>}
         <Grid t={view.table} />
       </>}
-    </div>
+    </Frame>
   )
 }
 
@@ -131,9 +134,10 @@ export function ImputeView({ id, s, view }: ViewProps) {
   ]
   const by = (n: string, v: string) => { const o = { ...s.by }; if (v) o[n] = v; else delete o[n]; set({ by: o }) }
   return (
-    <div className="body">
+    <Frame side={<Part title="옵션">
       <Seg label="비어 있는 값을 어떻게 할까요?" value={s.all} options={FILLS} onChange={all => set({ all })} />
-      <p className="note">평균과 중앙값은 숫자 열에 쓰이고, 범주 열은 가장 흔한 값으로 채웁니다. 목표와 글자 열은 아래에서 따로 정할 때만 바뀝니다.</p>
+      <p>평균과 중앙값은 숫자 열에 쓰이고, 범주 열은 가장 흔한 값으로 채웁니다. 목표와 글자 열은 열마다 따로 정할 때만 바뀝니다.</p>
+    </Part>}>
       {!bad.length ? <p className="lead">비어 있는 값이 없어요. 데이터가 그대로 지나갑니다.</p> : <ul className="fills">
         {bad.map(c => (
           <li key={c.name}>
@@ -144,7 +148,7 @@ export function ImputeView({ id, s, view }: ViewProps) {
         ))}
       </ul>}
       <p className="lead">{view.n !== view.out && <>{(view.n - view.out).toLocaleString()}행을 빼고 <b>{view.out.toLocaleString()}행</b>을 내보냅니다. </>}{view.left > 0 ? `아직 ${view.left.toLocaleString()}칸이 비어 있어요.` : bad.length > 0 && '내보내는 데이터에는 빈칸이 없어요.'}</p>
-    </div>
+    </Frame>
   )
 }
 
@@ -156,8 +160,9 @@ export function CorrView({ id, s, view }: ViewProps) {
   const on = (a: string, b: string) => view.pair.includes(a) && view.pair.includes(b) && a !== b
   const r = view.r[names.indexOf(view.pair[0])][names.indexOf(view.pair[1])] as number
   return (
-    <div className="body">
+    <Frame side={<Part title="옵션">
       <Seg label="재는 방법" value={s.method} options={[['pearson', '피어슨 (직선 관계)'], ['spearman', '스피어만 (순위)']]} onChange={method => set({ method })} />
+    </Part>}>
       {names.length <= 24 && <div className="xs"><table className="heat">
         <thead><tr><td />{names.map((n, i) => <th key={n} title={n}>{i + 1}</th>)}</tr></thead>
         <tbody>{names.map((a, i) => <tr key={a}><th title={a}><span>{i + 1}</span>{a}</th>{names.map((b, j) => <td key={b}>{i === j ? <i /> :
@@ -168,7 +173,7 @@ export function CorrView({ id, s, view }: ViewProps) {
         <li key={p.a + '\n' + p.b}><button aria-pressed={on(p.a, p.b)} onClick={() => set({ pair: [p.a, p.b] })}><span>{p.a} · {p.b}</span><i><u style={{ width: `${Math.abs(p.r) * 100}%`, background: p.r < 0 ? '#dd4f78' : '#2e86de' }} /></i><b>{p.r.toFixed(3)}</b></button></li>
       ))}</ul>
       <p className="note">파랑은 함께 커지는 관계, 분홍은 한쪽이 커질 때 다른 쪽이 작아지는 관계입니다. 상관이 크다고 한쪽이 다른 쪽의 원인이라는 뜻은 아니에요.</p>
-    </div>
+    </Frame>
   )
 }
 
@@ -177,11 +182,15 @@ export function KMeansView({ id, s, view }: ViewProps) {
   const total = view.sizes.reduce((a: number, b: number) => a + b, 0)
   const top = Math.max(0.01, ...view.scores.map((x: { silhouette: number }) => x.silhouette))
   return (
-    <div className="body">
+    <Frame side={<><Part title="옵션">
       <Seg label="묶음 수" value={s.auto ? 'a' : 'k'} options={[['k', '직접 정하기'], ['a', '알맞은 수 찾기']]} onChange={v => set({ auto: v === 'a' })} />
-      {s.auto ? <div className="sub two"><Num label="가장 적게" value={s.from} min={2} max={s.to} onChange={from => set({ from })} /><Num label="가장 많게" value={s.to} min={s.from} max={15} onChange={to => set({ to })} /></div>
+      {s.auto ? <div className="two"><Num label="가장 적게" value={s.from} min={2} max={s.to} onChange={from => set({ from })} /><Num label="가장 많게" value={s.to} min={s.from} max={15} onChange={to => set({ to })} /></div>
         : <Slide label="몇 개로 묶을까요?" value={s.k} min={2} max={15} onChange={k => set({ k })} />}
       <Check label="열마다 값의 크기 맞추기" on={s.scale} set={scale => set({ scale })} />
+      </Part><Part title="자세한 설정" more>
+        <Seg label="처음 중심 고르기" value={s.init} options={[['plus', '서로 멀게 (k-평균++)'], ['random', '아무 행이나']]} onChange={init => set({ init })} />
+        <div className="two"><Num label="다시 해 보는 횟수" value={s.runs} min={1} max={50} onChange={runs => set({ runs })} /><Num label="최대 반복" value={s.iters} min={1} max={1000} onChange={iters => set({ iters })} /></div>
+    </Part></>}>
       <ul className="corrs kscore">{view.scores.map((x: { k: number; silhouette: number; inertia: number }) => (
         <li key={x.k} className={x.k === view.k ? 'best' : ''}><div title={`묶음 안 거리 제곱합 ${fmt(x.inertia)}`}><span>{x.k}개로 묶기</span><i><u style={{ width: `${Math.max(0, x.silhouette / top) * 100}%` }} /></i><b>{x.silhouette.toFixed(3)}</b></div></li>
       ))}</ul>
@@ -191,10 +200,6 @@ export function KMeansView({ id, s, view }: ViewProps) {
         <tbody>{view.centers.map((c: number[], i: number) => <tr key={i}><th><i style={{ background: paint(i) }} />묶음 {i + 1}</th><td>{view.sizes[i].toLocaleString()} <small>({Math.round((view.sizes[i] / total) * 100)}%)</small></td>{c.map((v, j) => <td key={j}>{fmt(v, 3)}</td>)}</tr>)}</tbody>
       </table></div>
       <p className="lead">표의 숫자는 묶음마다의 평균입니다. 목표로 정한 열은 묶는 데 쓰지 않아요.</p>
-      <details><summary>자세한 설정</summary><div className="stack">
-        <Seg label="처음 중심 고르기" value={s.init} options={[['plus', '서로 멀게 (k-평균++)'], ['random', '아무 행이나']]} onChange={init => set({ init })} />
-        <div className="two"><Num label="다시 해 보는 횟수" value={s.runs} min={1} max={50} onChange={runs => set({ runs })} /><Num label="최대 반복" value={s.iters} min={1} max={1000} onChange={iters => set({ iters })} /></div>
-      </div></details>
-    </div>
+    </Frame>
   )
 }

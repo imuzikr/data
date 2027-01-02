@@ -1,9 +1,10 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Hand, Maximize, Minus, Plus, SlidersHorizontal, TrendingUp, SquareDashedMousePointer } from 'lucide-react'
+import { Hand, Maximize, Minus, Plus, TrendingUp, SquareDashedMousePointer } from 'lucide-react'
 import { cell, features, fmt, target, type Column, type Table } from '../core/table'
 import { extent, linreg, mean, present, quantile, rng, sd, ticks } from '../core/stats'
 import { growWindow, tallFor } from '../store'
-import { AimLine, AimPanel, useAim } from './aim'
+import { Frame, Part } from './Frame'
+import { AimLine, AimOptions, AimPanel, useAim } from './aim'
 import { DotPanels, MOST } from './dots'
 import { layout, panelsOf, type Panel } from '../core/split'
 import { Check, Legend, PanelName, Seg, SplitPick, Pick, Spots, useHeld, byName, cats, names, nums, paint, ramp, telling, useLinked, pickRows, useSet, useSize, type ViewProps } from './parts'
@@ -112,7 +113,6 @@ export function ScatterView({ id, s, view }: ViewProps) {
   const hot = useLinked(t)
   const size = byName(t, s.size), label = byName(t, s.label), by = byName(t, s.shape)
   const shape = by && shapeable(by) ? by : undefined
-  const [more, setMore] = useState(!!(s.size || s.label || s.shape))
   const [look, tweak] = useLive(s, set)
   // 점이 많을수록 작고 옅게 그리는 것이 기본이고, 직접 정하면 그 값을 따른다.
   const pt: number = look.pt ?? (t.n > 5000 ? 2.5 : t.n > 1000 ? 3.5 : 5), alpha: number = look.alpha ?? (t.n > 5000 ? 50 : 80)
@@ -225,35 +225,31 @@ export function ScatterView({ id, s, view }: ViewProps) {
   if (!cx || !cy) return <div className="empty"><p>숫자로 된 열이 두 개 이상 있어야 그릴 수 있어요.</p></div>
   const at = (e: React.PointerEvent) => { const r = ref.current!.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] as const }
   return (
-    <div className="body flush">
-      <div className="controls">
-        <Pick label="가로축" value={cx.name} options={list.map(c => c.name)} onChange={x => set({ x })} />
-        <button className="swap" title="축 바꾸기" aria-label="가로축과 세로축 바꾸기" onClick={() => set({ x: cy.name, y: cx.name })}>⇄</button>
-        <Pick label="세로축" value={cy.name} options={list.map(c => c.name)} onChange={y => set({ y })} />
+    <Frame flush side={<><Part title="옵션">
+        <div className="axes-pick">
+          <Pick label="가로축" value={cx.name} options={list.map(c => c.name)} onChange={x => set({ x })} />
+          <button className="swap" title="축 바꾸기" aria-label="가로축과 세로축 바꾸기" onClick={() => set({ x: cy.name, y: cx.name })}>⇄</button>
+          <Pick label="세로축" value={cy.name} options={list.map(c => c.name)} onChange={y => set({ y })} />
+        </div>
         <Pick label="색" value={color?.name ?? ''} none="한 가지 색" options={names(t, c => c.kind !== 'text')} onChange={color => set({ color })} />
         <SplitPick t={t} value={s.split} onChange={split => { growWindow(id, tallFor('scatter', { ...s, split })); set({ split }) }} />
-        <button className="ghost more fit" aria-label="선 맞추기" aria-pressed={!!s.hand} title="선을 직접 움직여 점에 맞춰 보기" onClick={() => { const p = { hand: !s.hand }; growWindow(id, tallFor('scatter', { ...s, ...p })); set(p) }}><TrendingUp size={16} /><span>선 맞추기</span></button>
-        <button className="ghost more" aria-expanded={more} onClick={() => setMore(!more)}><SlidersHorizontal size={16} />꾸미기</button>
-      </div>
-      <div className="panes">
-      {more && <div className="tunes">
+        <button className="ghost more wide" aria-pressed={!!s.hand} title="선을 직접 움직여 점에 맞춰 보기" onClick={() => { const p = { hand: !s.hand }; growWindow(id, tallFor('scatter', { ...s, ...p })); set(p) }}><TrendingUp size={16} />선 맞추기</button>
+        {aim && <AimOptions aim={aim} versus={!!s.versus} square={!!s.square} set={p => { growWindow(id, tallFor('scatter', { ...s, ...p })); set(p) }} />}
+      </Part><Part title="꾸미기" more>
         <Tune label="점 크기" min={1} max={14} step={0.5} value={pt} show={String(pt)} onChange={pt => tweak({ pt })} />
         <Tune label="불투명도" min={5} max={100} step={5} value={alpha} show={`${alpha}%`} onChange={alpha => tweak({ alpha })} />
         <Tune label="흩뿌리기" min={0} max={10} step={0.5} value={jitter} show={jitter ? `${jitter}%` : '끔'} onChange={jitter => tweak({ jitter })} />
-        <div className="ticks"><Check label="추세선" on={!!s.line} set={line => set({ line })} />
-          {color?.kind === 'cat' && <Check label="범주마다 따로" on={!!s.each} off={!s.line} set={each => set({ each })} />}
-          {color?.kind === 'cat' && <Check label="색 영역" on={!!s.areas} set={areas => set({ areas })} />}</div>
-        {s.areas && color?.kind === 'cat' && <p>진한 곳일수록 한 범주의 점이 뚜렷하게 몰려 있어요.</p>}
-        <div className="picks">
-          <Pick label="크기 변수" value={size?.name ?? ''} none="모두 같게" options={list.map(c => c.name)} onChange={size => set({ size })} />
-          <Pick label="모양 변수" value={shape?.name ?? ''} none="모두 동그라미" options={names(t, shapeable)} onChange={shape => set({ shape })} />
-          <Pick label="이름표" value={label?.name ?? ''} none="붙이지 않음" options={names(t)} onChange={label => set({ label })} />
-        </div>
         {jitter > 0 && <p>화면에서만 흩어요. 값과 추세선은 그대로예요.</p>}
+        <Check label="추세선" on={!!s.line} set={line => set({ line })} />
+        {color?.kind === 'cat' && <Check label="범주마다 따로" on={!!s.each} off={!s.line} set={each => set({ each })} />}
+        {color?.kind === 'cat' && <Check label="색 영역" on={!!s.areas} set={areas => set({ areas })} />}
+        {s.areas && color?.kind === 'cat' && <p>진한 곳일수록 한 범주의 점이 뚜렷하게 몰려 있어요.</p>}
+        <Pick label="크기 변수" value={size?.name ?? ''} none="모두 같게" options={list.map(c => c.name)} onChange={size => set({ size })} />
+        <Pick label="모양 변수" value={shape?.name ?? ''} none="모두 동그라미" options={names(t, shapeable)} onChange={shape => set({ shape })} />
+        <Pick label="이름표" value={label?.name ?? ''} none="붙이지 않음" options={names(t)} onChange={label => set({ label })} />
         {(look.pt !== undefined || look.alpha !== undefined || jitter > 0) && <button className="ghost" onClick={() => tweak({ pt: undefined, alpha: undefined, jitter: 0 })}>처음 모습으로</button>}
-      </div>}
-      <div className="pane">
-      {more && label && !s.sel.length && !hot && d && d.ok.length > 80 && <p className="hint">점이 많아서, 끌어서 고른 점에만 이름표를 붙입니다.</p>}
+      </Part></>}>
+      {label && !s.sel.length && !hot && d && d.ok.length > 80 && <p className="hint">점이 많아서, 끌어서 고른 점에만 이름표를 붙입니다.</p>}
 <div className="pane-top"><div>
       {color?.kind === 'cat' && color !== shape && <Legend col={color} on={setFocus} off={focus} />}
       {shape && <ul className="legend">{shape.cats.map((c, k) => <li key={c}><svg width="14" height="14" viewBox="-7 -7 14 14"><path d={SHAPES[k](4.8)} fill={shape === color ? paint(k) : '#636a80'} /></svg>{c}</li>)}</ul>}
@@ -331,11 +327,10 @@ export function ScatterView({ id, s, view }: ViewProps) {
           <b>{t.ids[tip.i] + 1}번 행</b>{[...new Set([cx, cy, ...(color ? [color] : []), ...(split ? [split.col] : [])])].map(c => <span key={c.name}>{c.name} <em>{c.kind === 'num' ? fmt(c.num[tip.i]) : cell(c, tip.i) || '비어 있음'}</em></span>)}
         </div>}
       </div>
-      {aim && <AimPanel aim={aim} x={cx.name} y={cy.name} versus={!!s.versus} square={!!s.square} set={p => { growWindow(id, tallFor('scatter', { ...s, ...p })); set(p) }} tweak={tweak} />}
-      </div></div>
+      {aim && <AimPanel aim={aim} x={cx.name} y={cy.name} versus={!!s.versus} tweak={tweak} />}
       <footer>{s.sel.length ? <><b>{s.sel.length.toLocaleString()}개 선택</b><button onClick={() => set({ sel: [] })}>선택 지우기</button></> : <><span className="by-mouse">끌어서 점을 고르면 다음 위젯으로 보낼 수 있어요. Shift를 누르면 더해집니다.</span><span className="by-touch">끌거나 눌러서 점을 고르고, 두 손가락으로 확대하세요.</span></>}
         {gone > 0 && <span>비어 있는 값이 있는 {gone}행은 뺐어요.</span>}</footer>
-    </div>
+    </Frame>
   )
 }
 
@@ -393,16 +388,15 @@ export function DistView({ id, s, view }: ViewProps) {
   const bw = pw / sets[0].bars.length
   const every = Math.max(1, Math.ceil(46 / bw))
   return (
-    <div className="body flush">
-      <div className="controls">
+    <Frame flush side={<Part title="옵션">
         <Pick label="변수" value={c.name} options={usable.map(c => c.name)} onChange={col => set({ col })} />
         <Pick label="색으로 나누기" value={by?.name ?? ''} none="나누지 않음" options={cats(t).filter(x => x !== c).map(c => c.name)} onChange={by => set({ by })} />
         <SplitPick t={t} value={s.split} onChange={split => { growWindow(id, tallFor('dist', { split })); set({ split }) }} />
         {c.kind === 'num' && <Seg label="보기" value={s.dots ? 'dots' : 'bars'} options={[['bars', '막대'], ['dots', '점']]} onChange={v => set({ dots: v === 'dots' })} />}
-        {c.kind === 'num' && !dots && <label className="field"><span>막대 수</span><input type="range" min={4} max={40} value={s.bins} onChange={e => set({ bins: +e.target.value })} /></label>}
-        {c.kind === 'num' && !dots && <><label className="check"><input type="checkbox" checked={s.curve} onChange={e => set({ curve: e.target.checked })} />정규분포 곡선</label>
-          <label className="check"><input type="checkbox" checked={s.cum} onChange={e => set({ cum: e.target.checked })} />누적</label></>}
-      </div>
+        {c.kind === 'num' && !dots && <label className="field"><span>막대 수<output>{s.bins}</output></span><input type="range" min={4} max={40} value={s.bins} onChange={e => set({ bins: +e.target.value })} /></label>}
+        {c.kind === 'num' && !dots && <><label className="tick"><input type="checkbox" checked={s.curve} onChange={e => set({ curve: e.target.checked })} />정규분포 곡선</label>
+          <label className="tick"><input type="checkbox" checked={s.cum} onChange={e => set({ cum: e.target.checked })} />누적</label></>}
+    </Part>}>
       {s.dots && !dots && c.kind === 'num' && <p className="hint">점은 {MOST.toLocaleString()}행까지 그릴 수 있어서 막대로 보여요. 앞에 [데이터 샘플러]를 이어 줄여 보세요.</p>}
       {by && <Legend col={by} on={setFocus} off={focus} />}
       {dots ? <DotPanels id={id} t={t} c={c} by={by} split={split} focus={focus} /> : null}
@@ -441,7 +435,7 @@ export function DistView({ id, s, view }: ViewProps) {
         </svg>}
       </div>
       {!dots && <footer>{vals.length > 0 ? <span>평균 <b>{fmt(mean(vals))}</b> · 중앙값 <b>{fmt(quantile([...vals].sort((a, b) => a - b), 0.5))}</b> · 표준편차 <b>{fmt(sd(vals))}</b> · 비어 있는 값 {t.n - vals.length}개</span> : <span>범주 {c.cats.length}종류</span>}<span className="by-mouse">막대를 누르면 그 행들을 다른 창에서도 강조해요.</span></footer>}
-    </div>
+    </Frame>
   )
 }
 /** 표준정규분포의 누적확률(Abramowitz-Stegun 26.2.17, 오차 1e-7 이하). */
@@ -489,12 +483,11 @@ export function BoxView({ id, s, view }: ViewProps) {
   const H = Math.max(h - 1, rows.length * rh + 58)
   const base = 8 + rows.length * rh
   return (
-    <div className="body flush">
-      <div className="controls">
+    <Frame flush side={<Part title="옵션">
         <Pick label="변수" value={v.name} options={nums(t).map(c => c.name)} onChange={value => set({ value })} />
         <Pick label="집단" value={g?.name ?? ''} none="나누지 않음" options={cats(t).map(c => c.name)} onChange={group => set({ group })} />
-        {g && <label className="check"><input type="checkbox" checked={!!s.sort} onChange={e => set({ sort: e.target.checked })} />중앙값 순서로</label>}
-      </div>
+        {g && <label className="tick"><input type="checkbox" checked={!!s.sort} onChange={e => set({ sort: e.target.checked })} />중앙값 순서로</label>}
+    </Part>}>
       <div className="plot scroll" ref={ref}>
         {w > 200 && <svg width={w} height={H} role="img" aria-label={`${v.name}의 상자 그림`}>
           <g className="axes">{ticks(e[0], e[1], w / 90).map(x => <g key={x}><line x1={xs(x)} x2={xs(x)} y1={8} y2={base} /><text x={xs(x)} y={base + 18} textAnchor="middle">{fmt(x)}</text></g>)}
@@ -517,6 +510,6 @@ export function BoxView({ id, s, view }: ViewProps) {
         </svg>}
       </div>
       <footer><span>굵은 선은 중앙값, 흰 점은 평균, 상자는 가운데 절반입니다. 멀리 떨어진 점은 이상치예요.</span></footer>
-    </div>
+    </Frame>
   )
 }

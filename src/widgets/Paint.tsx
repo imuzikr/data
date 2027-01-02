@@ -3,6 +3,7 @@ import { Eraser, Move, Pencil, SprayCan } from 'lucide-react'
 import { DOTS, dot, GROUPS, near, readDots, SHAPES, type Dot } from '../core/paint'
 import type { Settings } from '../engine/types'
 import { setSettings, toast } from '../store'
+import { Frame, Part } from './Frame'
 import { Check, paint, useLinked, useSize, type ViewProps } from './parts'
 
 const TOOLS = [['pen', '점 찍기', Pencil], ['spray', '뿌리기', SprayCan], ['move', '옮기기', Move], ['erase', '지우개', Eraser]] as const
@@ -63,12 +64,16 @@ export function PaintView({ id, s, view }: ViewProps) {
   const round = tool === 'spray' || tool === 'erase'
   const count = GROUPS.map((_, i) => dots.filter(d => d[2] === i).length)
   return (
-    <div className="body flush">
-      <div className="controls paint">
-        <div className="seg" role="group" aria-label="도구">{TOOLS.map(([t, name, Icon]) => <button key={t} aria-pressed={tool === t} onClick={() => pick(t)}><Icon size={16} />{name}</button>)}</div>
+    <Frame flush side={<>
+      <Part title="그리기">
+        <div className="seg tools" role="group" aria-label="도구">{TOOLS.map(([t, name, Icon]) => <button key={t} aria-pressed={tool === t} onClick={() => pick(t)}><Icon size={16} />{name}</button>)}</div>
         <div className="inks" role="group" aria-label="무리">{GROUPS.map((g, i) => <button key={g} aria-pressed={k === i && tool !== 'move' && tool !== 'erase'} style={{ '--ink': paint(i) } as React.CSSProperties} onClick={() => { setK(i); if (tool === 'move' || tool === 'erase') pick('pen') }}><i />{g}{count[i] > 0 && <small>{count[i]}</small>}</button>)}</div>
-        {round && <label className="brush"><span>크기</span><input type="range" aria-label="도구 크기" min={6} max={60} value={size} onChange={e => set({ size: +e.target.value })} /></label>}
-      </div>
+        {round && <label className="field"><span>도구 크기</span><input type="range" aria-label="도구 크기" min={6} max={60} value={size} onChange={e => set({ size: +e.target.value })} /></label>}
+      </Part>
+      <Part title="예시와 목표" more>
+        <Check label="무리를 목표로 넣기" on={!!s.group} set={group => set({ group })} />
+        <div className="field" role="group" aria-label="예시로 채우기"><span>예시로 채우기</span><div className="chips">{SHAPES.map(([name, make]) => <button key={name} onClick={() => set({ dots: make() })}>{name}</button>)}</div></div>
+      </Part></>}>
       <div className="plot board" ref={ref} style={{ cursor: round ? 'none' : tool === 'move' ? 'grab' : 'crosshair' }}
         onPointerDown={e => {
           if (e.button || act.current) return
@@ -101,8 +106,7 @@ export function PaintView({ id, s, view }: ViewProps) {
         {ring && round && <svg width={w} height={h} className="over"><circle cx={px(ring.x)} cy={py(ring.y)} r={(size / 200) * side} fill={tool === 'spray' ? paint(k) : '#fff'} fillOpacity={tool === 'spray' ? 0.12 : 0.5} stroke={tool === 'spray' ? paint(k) : '#636a80'} strokeWidth="1.5" /></svg>}
         {!dots.length && <p className="board-tip">여기를 눌러 점을 찍어 보세요</p>}
       </div>
-      <div className="board-row"><span>예시로 채우기</span>{SHAPES.map(([name, make]) => <button key={name} onClick={() => set({ dots: make() })}>{name}</button>)}</div>
-      <footer><Check label="무리를 목표로 넣기" on={!!s.group} set={group => set({ group })} /><span>점 <b>{dots.length.toLocaleString()}</b>개</span>{dots.length > 0 && <button onClick={() => set({ dots: [] })}>모두 지우기</button>}</footer>
-    </div>
+      <footer><span>점 <b>{dots.length.toLocaleString()}</b>개</span>{dots.length > 0 && <button onClick={() => set({ dots: [] })}>모두 지우기</button>}</footer>
+    </Frame>
   )
 }

@@ -5,6 +5,7 @@ import { NONE, STATS, along, density, groupsOf, lines, readDate, summary, type S
 import { columnsFor, panelsOf } from '../core/split'
 import { partly } from '../ml/cover'
 import { CoverNote } from './notice'
+import { Frame, Part } from './Frame'
 import { pad, roomy } from './charts'
 import { growWindow, tallFor } from '../store'
 import { wide } from './Grid'
@@ -106,15 +107,14 @@ export function BarView({ id, s, view }: ViewProps) {
   const single = d.sets.every(q => q.cells.flat().every(c => c.n <= 1))
   const color = (i: number, k: number) => (by ? shade(by, d.parts[k], k) : x === tg ? shade(x, d.sets[0].names[i], i) : '#2e86de')
   return (
-    <div className="body flush">
-      <div className="controls">
+    <Frame flush side={<Part title="옵션">
         <Pick label="집단" value={x.name} options={groups.map(c => c.name)} onChange={x => set({ x })} />
         <Pick label="계산" value={stat} options={y ? STATS : STATS.filter(x => x[0] === 'count')} onChange={stat => set({ stat })} />
         {stat !== 'count' && y && <Pick label="값" value={y.name} options={list.map(c => c.name)} onChange={y => set({ y })} />}
         <Pick label="색으로 나누기" value={by?.name ?? ''} none="나누지 않음" options={groups.filter(c => c !== x).map(c => c.name)} onChange={by => set({ by })} />
         <SplitPick t={t} value={s.split} onChange={split => { growWindow(id, tallFor('bar', { split })); set({ split }) }} />
-      </div>
-      <div className="looks"><Check label="크기순으로" on={!!s.sort} set={sort => set({ sort })} /><Check label="표준편차 표시" on={!!spread} off={stat !== 'mean'} set={spread => set({ spread })} /></div>
+      <Check label="크기순으로" on={!!s.sort} set={sort => set({ sort })} /><Check label="표준편차 표시" on={!!spread} off={stat !== 'mean'} set={spread => set({ spread })} />
+    </Part>}>
       {by && <Names list={d.parts.map((p, k) => [p, shade(by, p, k)])} />}
       {(() => {
         const draw = (q: (typeof d.sets)[0]) => <Side min={Math.max(30, K * 15 + 10)} n={q.names.length} names={q.names} y={split ? '' : stat === 'count' ? '행 수' : single ? y!.name : `${y!.name} ${word}`} range={range} zero label={`${split ? `${split.names[q.k]}, ` : ''}${x.name}마다 ${stat === 'count' ? '' : y!.name + ' '}${word}`}>
@@ -137,7 +137,7 @@ export function BarView({ id, s, view }: ViewProps) {
         return split ? <Panes n={d.sets.length}>{k => <><h4>{split.names[k]} <small>{d.sets[k].t.n.toLocaleString()}행</small></h4>{draw(d.sets[k])}</>}</Panes> : draw(d.sets[0])
       })()}
       <footer><span>막대는 늘 0에서 시작해요.{spread ? ' 가는 선은 평균에서 표준편차만큼 위아래입니다.' : ''} 막대 위에 올려 두면 자세한 값이 보여요.</span></footer>
-    </div>
+    </Frame>
   )
 }
 
@@ -194,13 +194,12 @@ export function LineView({ id, s, view }: ViewProps) {
   const find = (px: number) => { let b: number | null = null; for (const v of d.places) if (b === null || Math.abs(xs(v) - px) < Math.abs(xs(b) - px)) b = v; return b }
   const dots = s.dots && d.places.length < (w - pad.l) / 6
   return (
-    <div className="body flush">
-      <div className="controls">
+    <Frame flush side={<Part title="옵션">
         <Pick label="가로축" value={x?.name ?? ''} none="행 순서" options={t.cols.filter(c => c.kind !== 'text' || t.n < 2000).map(c => c.name)} onChange={x => set({ x })} />
         <Pick label="색으로 나누기" value={by?.name ?? ''} none="나누지 않음" options={splits.map(c => c.name)} onChange={by => set({ by })} />
-        <div className="looks in"><Check label="점 표시" on={!!s.dots} set={dots => set({ dots })} />{d.many && <Check label="가장 작은 값과 큰 값" on={!!s.range} set={range => set({ range })} />}</div>
-      </div>
-      <div className="chips pad-x" role="group" aria-label="그릴 열">{list.map((c, k) => { const on = ys.includes(c); return <button key={c.name} aria-pressed={on} onClick={() => { const next = on ? ys.filter(y => y !== c) : [...ys, c]; if (next.length) set({ ys: list.filter(y => next.includes(y)).map(y => y.name) }) }}>{!by && <i style={{ background: on ? paint(k) : '#c9ccd3' }} />}{c.name}</button> })}</div>
+        <Check label="점 표시" on={!!s.dots} set={dots => set({ dots })} />{d.many && <Check label="가장 작은 값과 큰 값" on={!!s.range} set={range => set({ range })} />}
+      <div className="field" role="group" aria-label="그릴 열"><span>그릴 열</span><div className="chips">{list.map((c, k) => { const on = ys.includes(c); return <button key={c.name} aria-pressed={on} onClick={() => { const next = on ? ys.filter(y => y !== c) : [...ys, c]; if (next.length) set({ ys: list.filter(y => next.includes(y)).map(y => y.name) }) }}>{!by && <i style={{ background: on ? paint(k) : '#c9ccd3' }} />}{c.name}</button> })}</div></div>
+    </Part>}>
       {by && <Names list={by.cats.map((c, k) => [c, paint(k)])} />}
       <div className="plot scroll" ref={ref} onPointerMove={e => setHover(find(e.clientX - ref.current!.getBoundingClientRect().left))} onPointerDown={e => setHover(find(e.clientX - ref.current!.getBoundingClientRect().left))} onPointerLeave={() => setHover(null)}>
         {w > 150 && <svg width={w} height={H} role="img" aria-label={`${ys.map(c => c.name).join(', ')}의 꺾은선그래프`}>
@@ -226,7 +225,7 @@ export function LineView({ id, s, view }: ViewProps) {
         {hover !== null && tip.length > 0 && <div className="tipbox" style={{ left: xs(hover) > w / 2 ? Math.max(4, xs(hover) - 200) : xs(hover) + 14, width: 186, top: 14 }}><b>{x ? `${x.name} ${say(hover)}` : `${say(hover)}번째 행`}</b>{tip.slice(0, 9).map(a => <span key={a.name}><i style={{ background: a.color }} />{a.name} <em>{fmt(a.q.y)}</em></span>)}</div>}
       </div>
       <footer><span>{d.many ? '가로축 값이 같은 행이 여럿이면 평균을 이어요.' : '그래프 위에 올려 두면 그 자리의 값이 보여요.'}{d.panels.length > 1 && !by ? ' 크기가 많이 다른 열은 따로 그렸어요.' : ''}</span></footer>
-    </div>
+    </Frame>
   )
 }
 
@@ -251,13 +250,12 @@ export function ViolinView({ id, s, view }: ViewProps) {
   }, [t, v, g, s.wide])
   if (!v || !d) return <None>숫자로 된 열이 있어야 그릴 수 있어요.</None>
   return (
-    <div className="body flush">
-      <div className="controls">
+    <Frame flush side={<Part title="옵션">
         <Pick label="변수" value={v.name} options={nums(t).map(c => c.name)} onChange={value => set({ value })} />
         <Pick label="집단" value={g?.name ?? ''} none="나누지 않음" options={groups.filter(c => c !== v).map(c => c.name)} onChange={group => set({ group })} />
         <Slide label="부드럽게" value={s.wide} min={0.3} max={2} step={0.1} show={x => `${x}배`} onChange={wide => set({ wide })} />
-        <div className="looks in"><Check label="상자 겹치기" on={!!s.box} set={box => set({ box })} /></div>
-      </div>
+        <Check label="상자 겹치기" on={!!s.box} set={box => set({ box })} />
+    </Part>}>
       <Side min={64} n={d.list.length} names={d.list.map(l => l.name)} y={v.name} range={d.range} label={`${v.name}의 바이올린 플롯`}>
         {(at, slot, ys) => d.list.map((l, i) => {
           const X = at(i), W = Math.min(90, slot * 0.44), c = g ? shade(g, l.name, l.k) : '#2e86de', top = Math.max(...l.curve)
@@ -270,7 +268,7 @@ export function ViolinView({ id, s, view }: ViewProps) {
         })}
       </Side>
       <footer><span>두꺼운 곳일수록 그 값을 가진 행이 많습니다.{s.box ? ' 가운데 막대는 가운데 절반, 흰 점은 중앙값이에요.' : ''}</span></footer>
-    </div>
+    </Frame>
   )
 }
 
@@ -339,11 +337,10 @@ export function HeatmapView({ id, s, view }: ViewProps) {
   }
   const ch = (B - T) / Math.max(1, d.cells.length)
   return (
-    <div className="body flush">
-      <div className="controls">
+    <Frame flush side={<Part title="옵션">
         <Pick label="집단" value={g?.name ?? ''} none="나누지 않음" options={groups.map(c => c.name)} onChange={group => set({ group })} />
         {g && <Seg label="보기" value={mode} options={[['rows', '모든 행'], ['group', '집단 평균']]} onChange={mode => set({ mode })} />}
-      </div>
+    </Part>}>
       <div className="scale"><span>평균보다 작음</span><i style={{ background: `linear-gradient(90deg, rgb(${LOW}), rgb(${WHITE}), rgb(${HIGH}))` }} /><span>평균보다 큼</span></div>
       <div className="plot" ref={ref} style={{ touchAction: 'pan-y' }} onPointerMove={point} onPointerDown={point} onPointerLeave={() => setTip(null)}>
         {w > 150 && h > 100 && <>
@@ -360,7 +357,7 @@ export function HeatmapView({ id, s, view }: ViewProps) {
         </>}
       </div>
       <footer><span>{mode === 'rows' ? '한 줄이 한 행입니다. 비슷한 행끼리 가까이 놓았어요.' : '칸의 숫자는 집단의 평균입니다.'} 색은 열마다 그 열의 평균과 견준 것이에요.{all.length > 40 ? ` 열이 많아 앞의 40개만 그렸어요.` : ''}</span></footer>
-    </div>
+    </Frame>
   )
 }
 
@@ -378,11 +375,10 @@ export function SilhouetteView({ id, s, view }: ViewProps) {
   let y = 8
   const wrong = parts.reduce((a, p) => a + p.v.filter(v => v < 0).length, 0)
   return (
-    <div className="body flush">
-      <div className="controls">
+    <Frame flush side={<Part title="옵션">
         <Pick label="묶음" value={view.col} options={view.options} onChange={col => set({ col })} />
-        <div className="looks in"><Check label="숫자 크기 맞추기" on={s.scale} set={scale => set({ scale })} /></div>
-      </div>
+        <Check label="숫자 크기 맞추기" on={s.scale} set={scale => set({ scale })} />
+    </Part>}>
       <div className="plot scroll" ref={ref}>
         {w > 180 && <svg width={w} height={H} role="img" aria-label="실루엣 플롯">
           <g className="axes">{ticks(e[0], e[1], w / 90).map(v => <g key={v}><line x1={xs(v)} x2={xs(v)} y1={6} y2={H - 40} style={v === 0 ? { stroke: '#9aa1b3' } : undefined} /><text x={xs(v)} y={H - 24} textAnchor="middle">{fmt(v)}</text></g>)}<text className="name" x={(L + w) / 2} y={H - 5} textAnchor="middle">실루엣</text></g>
@@ -398,7 +394,7 @@ export function SilhouetteView({ id, s, view }: ViewProps) {
         </svg>}
       </div>
       <footer><span>1에 가까울수록 제 묶음에 잘 어울립니다. 점선은 전체 평균 <b>{view.mean.toFixed(2)}</b>이에요.</span>{wrong > 0 && <span>0보다 작은 <b>{wrong.toLocaleString()}행</b>은 다른 묶음에 더 가까워요.</span>}{view.used < view.all && <span>행이 많아 {view.used.toLocaleString()}행을 뽑아 계산했어요.</span>}</footer>
-    </div>
+    </Frame>
   )
 }
 
@@ -415,11 +411,10 @@ export function RocView({ id, s, view }: ViewProps) {
   const spot = (c: [number, number, number][]) => c.findLast(p => p[2] >= at - 1e-9) ?? c[0]
   const pct = (v: number) => `${(v * 100).toFixed(1)}%`
   return (
-    <div className="body flush">
-      <div className="controls">
+    <Frame flush side={<Part title="옵션">
         <Pick label="찾으려는 범주" value={view.cls} options={view.cats} onChange={cls => set({ cls })} />
-        <label className="field slide grow"><span>기준 확률<output>{at.toFixed(2)}</output></span><input type="range" aria-label="기준 확률" min={0} max={1} step={0.01} value={at} onChange={e => { const v = +e.target.value; setAt(v); clearTimeout(wait.current); wait.current = window.setTimeout(() => set({ at: v }), 300) }} /></label>
-      </div>
+        <label className="field slide"><span>기준 확률<output>{at.toFixed(2)}</output></span><input type="range" aria-label="기준 확률" min={0} max={1} step={0.01} value={at} onChange={e => { const v = +e.target.value; setAt(v); clearTimeout(wait.current); wait.current = window.setTimeout(() => set({ at: v }), 300) }} /></label>
+    </Part>}>
       <div className="plot" ref={ref} style={{ touchAction: 'auto' }}>
         {w > 150 && h > 120 && <svg width={w} height={h} role="img" aria-label={`${view.cls}의 ROC 곡선`}>
           <g className="axes">{[0, 0.2, 0.4, 0.6, 0.8, 1].map(v => <g key={v}><line x1={xs(v)} x2={xs(v)} y1={ys(1)} y2={ys(0)} /><line x1={xs(0)} x2={xs(1)} y1={ys(v)} y2={ys(v)} /><text x={xs(v)} y={ys(0) + 17} textAnchor="middle">{v}</text><text x={xs(0) - 8} y={ys(v) + 4} textAnchor="end">{v}</text></g>)}
@@ -432,29 +427,28 @@ export function RocView({ id, s, view }: ViewProps) {
       <div className="xs under"><table className="centers"><thead><tr><th>모델</th><th>AUC</th><th>찾아낸 비율</th><th>거짓 경보율</th></tr></thead>
         <tbody>{runs.map((r, i) => { const p = spot(r.curve); return <tr key={i}><th><i style={{ background: paint(i) }} />{r.name}</th><td>{r.auc.toFixed(3)}</td><td>{pct(p[1])} <small>{Math.round(p[1] * view.pos)}/{view.pos}</small></td><td>{pct(p[0])} <small>{Math.round(p[0] * view.neg)}/{view.neg}</small></td></tr> })}</tbody></table></div>
       <footer><span>확률이 기준 이상이면 "{view.cls}"{josa(view.cls, '이라고', '라고').slice(view.cls.length)} 답할 때의 결과입니다. 왼쪽 위에 가까울수록 좋고, 점선은 찍어서 맞히는 수준이에요.</span>{view.cover.used < view.cover.total && <span><b>{partly(view.cover).slice(3)}</b>만 평가한 결과입니다.</span>}</footer>
-    </div>
+    </Frame>
   )
 }
 
 export function ImportanceView({ id, s, view }: ViewProps) {
   const set = useSet(id)
-  if (view.held) return <div className="body"><CoverNote id={id} cover={view.cover} held what="데이터" /></div>
+  if (view.held) return <Frame><CoverNote id={id} cover={view.cover} held what="데이터" /></Frame>
   const list: { name: string; drop: number; sd: number }[] = view.list
   const most = Math.max(1e-9, ...list.map(x => x.drop + x.sd)), least = Math.min(0, ...list.map(x => x.drop - x.sd))
   const at = (v: number) => ((v - least) / (most - least)) * 100
   const score = view.kind === 'cat' ? '정확도' : 'R²'
   const useless = list.filter(x => x.drop <= x.sd * 0.5 || x.drop <= 0)
   return (
-    <div className="body">
-      <div className="controls bare">
+    <Frame side={<Part title="옵션">
         {view.names.length > 1 && <Pick label="모델" value={String(view.at)} options={view.names.map((n: string, i: number) => [String(i), n] as [string, string])} onChange={v => set({ run: +v })} />}
         <Slide label="섞어 보는 횟수" value={s.repeats} min={1} max={20} show={x => `${x}번`} onChange={repeats => set({ repeats })} />
-      </div>
+    </Part>}>
       <CoverNote id={id} cover={view.cover} what="데이터" />
       <p className="lead"><b>{view.names[view.at]}</b>의 {score}는 <b>{view.base.toFixed(3)}</b>입니다. 속성 하나를 뒤섞었을 때 이 점수가 얼마나 떨어지는지 쟀어요.</p>
       <ul className="weighs">{list.map(x => <li key={x.name} title={`${x.name}: ${x.drop.toFixed(4)} ± ${x.sd.toFixed(4)}`}><span>{x.name}</span>
         <div><i style={{ left: `${at(Math.min(0, x.drop))}%`, width: `${at(Math.max(0, x.drop)) - at(Math.min(0, x.drop))}%` }} className={x.drop < 0 ? 'neg' : ''} />{x.sd > 0 && <u style={{ left: `${at(x.drop - x.sd)}%`, width: `${at(x.drop + x.sd) - at(x.drop - x.sd)}%` }} />}</div><b>{x.drop.toFixed(3)}</b></li>)}</ul>
       <p className="note">{useless.length && useless.length < list.length ? <><b>{useless.slice(0, 4).map(x => x.name).join(', ')}{useless.length > 4 ? ` 등 ${useless.length}개` : ''}</b>{josa(useless.length > 4 ? '개' : useless[useless.length - 1].name, '은', '는').slice(-1)} 섞어도 점수가 거의 그대로라서, 이 모델은 별로 쓰지 않는 속성입니다. </> : null}서로 닮은 속성이 여럿이면 하나를 섞어도 다른 것이 대신해서 둘 다 낮게 나올 수 있어요.{view.used < view.cover.used ? ` 행이 많아 ${view.used.toLocaleString()}행으로 쟀습니다.` : ''}</p>
-    </div>
+    </Frame>
   )
 }

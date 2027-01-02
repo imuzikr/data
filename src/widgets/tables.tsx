@@ -6,6 +6,7 @@ import { badName, newSlider, readSliders, renameIn, roundUp } from '../core/slid
 import { Sliders, usePumped } from './Sliders'
 import { STATS, type ColumnStat, type Stat } from '../core/summary'
 import type { CutWay } from '../core/recode'
+import { Frame, Part } from './Frame'
 import { Grid } from './Grid'
 import { Legend, Pick, Seg, Slide, paint, useSet, type ViewProps } from './parts'
 import { Num } from './prep'
@@ -39,7 +40,7 @@ export function StatsView({ id, s, view }: ViewProps) {
     return +no(x) - +no(y) || (s.desc ? -1 : 1) * (typeof x === 'string' ? x.localeCompare(String(y), 'ko') : x - +y)
   }) : list
   return (
-    <div className="body flush">
+    <Frame flush>
       {view.color && <Legend col={{ cats: view.color.cats } as any} />}
       <div className="sums"><table><thead><tr>{HEADS.map(([k, label], i) => [
         <th key={k} aria-sort={s.sort === k ? (s.desc ? 'descending' : 'ascending') : undefined}><button onClick={() => set(s.sort !== k ? { sort: k, desc: k !== 'name' } : s.desc === (k !== 'name') ? { desc: !s.desc } : { sort: '', desc: true })}>{label}{s.sort === k && (s.desc ? <ArrowDown size={13} /> : <ArrowUp size={13} />)}</button></th>,
@@ -52,8 +53,8 @@ export function StatsView({ id, s, view }: ViewProps) {
             {num(c.mean)}{num(c.median)}{num(c.sd)}{num(c.min)}{num(c.max)}<td className="word" title={c.mode}>{c.mode || <i>·</i>}</td><td>{c.distinct.toLocaleString()}</td>
             <td className={c.missing ? 'lack' : ''}>{c.missing ? <>{c.missing.toLocaleString()} <small>{((c.missing / view.n) * 100).toFixed(c.missing / view.n < 0.1 ? 1 : 0)}%</small></> : 0}</td></tr>
         })}</tbody></table></div>
-      <footer><span>{view.n.toLocaleString()}행, {list.length}열입니다. 제목을 누르면 그 값의 순서로 볼 수 있어요.</span></footer>
-    </div>
+      <footer><span>제목을 누르면 그 값의 순서로 볼 수 있어요.</span></footer>
+    </Frame>
   )
 }
 
@@ -66,17 +67,18 @@ export function ContinuizeView({ id, s, view }: ViewProps) {
   const fix = (name: string, way: string) => { const by = { ...s.by }; if (way) by[name] = way; else delete by[name]; set({ by }) }
   const has = (k: string) => made.some(m => m.kind === k)
   return (
-    <div className="body">
-      <div className="two fit"><Pick label="범주 열" value={s.cat} options={CAT} onChange={cat => set({ cat })} /><Pick label="숫자 열" value={s.num} options={NUM} onChange={num => set({ num })} /></div>
-      {(SAY[s.cat] && has('cat') || SAY[s.num]) && <p className="note">{has('cat') && SAY[s.cat]} {SAY[s.num]}</p>}
+    <Frame side={<Part title="바꾸는 방법">
+      <Pick label="범주 열" value={s.cat} options={CAT} onChange={cat => set({ cat })} /><Pick label="숫자 열" value={s.num} options={NUM} onChange={num => set({ num })} />
+      {has('cat') && SAY[s.cat] && <p>{SAY[s.cat]}</p>}{SAY[s.num] && <p>{SAY[s.num]}</p>}
+    </Part>}>
       {!made.length && <p className="note">바꿀 특성이 없어요.</p>}
       <ul className="fills">{made.map(m => {
         const list = m.kind === 'cat' ? CAT : NUM
         return <li key={m.name}><div><b title={m.name}>{m.name}</b><small>{m.kind === 'num' ? '숫자' : '범주'}{m.way !== 'keep' && m.kind === 'cat' && m.into.length > 0 && <> → <em>{m.into.slice(0, 4).map(x => x.replace(`${m.name}=`, '')).join(', ')}{m.into.length > 4 ? ` 등 ${m.into.length}개` : ''}</em></>}</small></div>
-          <select aria-label={`${m.name} 바꾸는 방법`} value={s.by[m.name] ?? ''} onChange={e => fix(m.name, e.target.value)}><option value="">위에서 정한 대로</option>{list.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select></li>
+          <select aria-label={`${m.name} 바꾸는 방법`} value={s.by[m.name] ?? ''} onChange={e => fix(m.name, e.target.value)}><option value="">정한 방법대로</option>{list.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select></li>
       })}</ul>
       <p className="lead">특성만 바꾸고 목표와 메타 열은 그대로 둡니다. 모델은 범주를 스스로 숫자로 바꾸니, 모델 앞에 꼭 둘 필요는 없어요.</p>
-    </div>
+    </Frame>
   )
 }
 
@@ -87,16 +89,17 @@ export function DiscretizeView({ id, s, view }: ViewProps) {
   const own = (c: (typeof info)[0]) => s.by[c.name] ?? { way: c.way, k: s.k, cuts: '' }
   const fix = (c: (typeof info)[0], p: object | null) => { const by = { ...s.by }; if (p) by[c.name] = { ...own(c), ...p }; else delete by[c.name]; set({ by }) }
   return (
-    <div className="body">
-      <div className="controls bare"><Seg label="나누는 방법" value={s.way} options={[['freq', '같은 개수'], ['width', '같은 너비']]} onChange={way => set({ way })} />
-        <Slide label="구간 수" value={s.k} min={2} max={10} show={x => `${x}개`} onChange={k => set({ k })} /></div>
-      <p className="note">{s.way === 'freq' ? '구간마다 행의 수가 비슷해지도록 나눕니다.' : '가장 작은 값부터 가장 큰 값까지 같은 간격으로 나눕니다.'} 열마다 방법을 따로 정할 수도 있어요.</p>
+    <Frame side={<Part title="나누는 방법">
+      <Seg label="구간의 기준" value={s.way} options={[['freq', '같은 개수'], ['width', '같은 너비']]} onChange={way => set({ way })} />
+        <Slide label="구간 수" value={s.k} min={2} max={10} show={x => `${x}개`} onChange={k => set({ k })} />
+      <p>{s.way === 'freq' ? '구간마다 행의 수가 비슷해지도록 나눕니다.' : '가장 작은 값부터 가장 큰 값까지 같은 간격으로 나눕니다.'} 열마다 방법을 따로 정할 수도 있어요.</p>
+    </Part>}>
       {!info.length && <p className="note">숫자로 된 열이 없어요.</p>}
       <ul className="cuts">{info.map(c => {
         const o = s.by[c.name], most = Math.max(1, ...c.sizes)
         return <li key={c.name}><div className="cut-top"><b title={c.name}>{c.name}{c.role === 'target' && <small> 목표</small>}</b>
           <select aria-label={`${c.name} 나누는 방법`} value={o?.way ?? (c.role === 'feature' ? '' : 'keep')} onChange={e => { const way = e.target.value; fix(c, way ? { way, ...(way === 'custom' && !o?.cuts ? { cuts: c.cuts.map(x => fmt(x, 3)).join(', ') } : {}) } : null) }}>
-            {c.role === 'feature' && <option value="">위에서 정한 대로</option>}{CUT.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select></div>
+            {c.role === 'feature' && <option value="">정한 방법대로</option>}{CUT.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select></div>
           {c.way !== 'keep' && <div className="how">
             {o && (o.way === 'width' || o.way === 'freq') && <Num label="구간 수" value={o.k} min={2} max={20} onChange={k => fix(c, { k })} />}
             {o?.way === 'custom' && <label className="field"><span>나눌 값</span><Write value={o.cuts} placeholder="예: 60, 80" inputMode="text" onChange={cuts => fix(c, { cuts })} /></label>}
@@ -107,7 +110,7 @@ export function DiscretizeView({ id, s, view }: ViewProps) {
         </li>
       })}</ul>
       <p className="lead">경계와 같은 값은 위쪽 구간에 들어갑니다.</p>
-    </div>
+    </Frame>
   )
 }
 
@@ -120,12 +123,13 @@ export function GroupByView({ id, s, view }: ViewProps) {
   const flip = (list: string[], v: string) => (list.includes(v) ? list.filter(x => x !== v) : [...list, v])
   const numeric = cols.filter(c => c.kind === 'num' && !keys.includes(c.name))
   return (
-    <div className="body">
+    <Frame side={<Part title="옵션">
       <Chips label="무엇마다 묶을까요?" list={cols.map(c => [c.name, c.name])} on={keys} flip={v => { const next = flip(keys, v); if (next.length) set({ keys: next }) }} />
       {numeric.length > 0 && <Chips label="어떤 열을 계산할까요?" list={numeric.map(c => [c.name, c.name])} on={values} flip={v => { const next = flip(values, v); set({ values: numeric.filter(c => next.includes(c.name)).map(c => c.name) }) }} />}
       <Chips label="무엇을 구할까요?" list={STATS} on={s.stats} flip={v => { const next = flip(s.stats, v); if (next.length) set({ stats: next as Stat[] }) }} />
+    </Part>}>
       {view.table ? <><p className="lead"><b>{keys.join(', ')}</b>{keys.length > 1 ? '의 조합' : ''}마다 한 행씩, 모두 <b>{view.table.n.toLocaleString()}행</b>이 되었어요. 막대그래프를 이으면 바로 비교할 수 있습니다.</p><Grid t={view.table} /></> : <p className="note">묶을 기준이 될 열을 하나 이상 골라 주세요.</p>}
-    </div>
+    </Frame>
   )
 }
 
@@ -158,7 +162,7 @@ export function FormulaView({ id, s, view }: ViewProps) {
   const line = () => { const c: Column = view.table.cols.find((c: Column) => c.name === num[0]), [lo, hi] = extent(c.num), k = roundUp((hi - lo || 1) / 20), at = (v: number) => +v.toPrecision(10); return { name: '기준', value: at(Math.round((lo + hi) / 2 / k) * k), min: at(Math.floor(lo / k) * k), max: at(Math.ceil(hi / k) * k) } }
   const samples = num.length ? [...(num.length > 1 ? [[`비율`, `[${num[0]}] / [${num[1]}]`]] : []), ['등급', `만약([${num[0]}] >= 기준, "높음", "낮음")`], ['반올림한 값', `반올림([${num[0]}])`]] : []
   return (
-    <div className="body">
+    <Frame>
       <ul className="forms">{list.map((f, i) => {
         const r = view.list[i] ?? { problem: '', empty: 0, sample: '' }
         return <li key={`${seed}/${i}`}><Write aria-label="새 열 이름" className="nm" value={f.name} placeholder="새 열" onChange={name => fix(i, { name })} /><span>=</span>
@@ -173,6 +177,6 @@ export function FormulaView({ id, s, view }: ViewProps) {
       <div className="field"><span>기호와 함수 넣기</span><div className="chips ops">{FUNCS.map(([n, v]) => <button key={n} onMouseDown={e => e.preventDefault()} onClick={() => put(v)}>{n}</button>)}</div></div>
       {!list.some(f => f.expr.trim()) && samples.length > 0 && <div className="field"><span>이렇게 써 보세요</span><div className="tries">{samples.map(([name, expr]) => <button key={name} onClick={() => { set({ list: [{ name, expr }], ...(expr.includes('기준') && !sliders.some(x => x.name === '기준') ? { sliders: [...sliders, line()] } : {}) }); reseed(seed + 1) }}><b>{name}</b> = {expr}</button>)}</div></div>}
       {view.made > 0 && <Grid t={view.table} />}
-    </div>
+    </Frame>
   )
 }

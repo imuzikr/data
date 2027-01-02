@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { partly, type Columns, type Cover } from '../ml/cover'
 import { numCol, type Column, type Table } from '../core/table'
 import { Check, paint, Pick, Seg, Slide, useSet, type ViewProps } from './parts'
+import { Frame, Part } from './Frame'
 import { CoverNote, ColumnNote } from './notice'
 import { Grid, wide, type Drawn } from './Grid'
 
@@ -46,20 +47,22 @@ export function TestView({ id, s, view }: ViewProps) {
   const set = useSet(id)
   const cls: number = view?.target.cats?.indexOf(s.cls) ?? -1
   return (
-    <div className="body">
+    <Frame side={<Part title="옵션">
       <Seg label="시험 방법" value={s.scheme} options={[['cv', '교차 검증'], ['loo', '하나씩 빼기'], ['split', '무작위 분할'], ['test', '시험 데이터'], ['train', '학습 데이터 그대로']]} onChange={scheme => set({ scheme })} />
       {s.scheme === 'cv' && <Slide label="묶음 수" value={s.folds} min={2} max={20} onChange={folds => set({ folds })} help={`데이터를 ${s.folds}묶음으로 나누고, 번갈아 한 묶음씩 시험을 봅니다.`} />}
       {s.scheme === 'split' && <Slide label="학습에 쓸 비율" value={s.trainPct} min={10} max={95} step={5} onChange={trainPct => set({ trainPct })} show={v => `${v}%`} />}
       {s.scheme === 'split' && <Slide label="되풀이할 횟수" value={s.repeats} min={1} max={20} onChange={repeats => set({ repeats })} help="나누기를 여러 번 새로 해서 운에 따른 차이를 줄입니다." />}
       {(s.scheme === 'cv' || s.scheme === 'split') && (!view || view.target.kind === 'cat') && <Check label="나눌 때 목표의 비율 유지하기" on={s.stratify} set={stratify => set({ stratify })} />}
+      {view?.target.kind === 'cat' && view.runs.some((r: Run) => !r.error) && <Pick label="점수를 볼 범주" value={cls < 0 ? '' : s.cls} none="전체 (범주별 평균)" options={view.target.cats} onChange={cls => set({ cls })} />}
+    </Part>}>
       {s.scheme === 'loo' && <p className="note">한 행만 빼고 학습한 뒤 그 행을 맞히는 일을 행마다 되풀이합니다. 데이터가 적을 때 좋지만 오래 걸려요.</p>}
       {s.scheme === 'train' && <p className="note">이미 답을 본 데이터로 시험을 보는 셈이라 점수가 실제보다 높게 나옵니다.</p>}
       {s.scheme === 'test' && !view && <p className="note">시험용 데이터를 이 위젯에 한 번 더 이으면 됩니다.</p>}
       {view && <CoverNote id={id} cover={view.cover} held={view.held} what={s.scheme === 'test' ? '시험 데이터' : '데이터'} />}
       {view && <ColumnNote id={id} stopped={view.runs.filter((r: Run) => r.columns)} filled={view.filled} />}
-      {view ? view.runs.some((r: Run) => !r.error) && <>{view.target.kind === 'cat' && <Pick label="점수를 볼 범주" value={cls < 0 ? '' : s.cls} none="전체 (범주별 평균)" options={view.target.cats} onChange={cls => set({ cls })} />}<Scores runs={cls < 0 ? view.runs : view.runs.map((r: Run) => ({ ...r, scores: r.by?.[cls] ?? null }))} kind={view.target.kind} /><p className="lead">목표 "{view.target.name}" · {view.cover.used.toLocaleString()}행으로 평가</p></>
+      {view ? view.runs.some((r: Run) => !r.error) && <><Scores runs={cls < 0 ? view.runs : view.runs.map((r: Run) => ({ ...r, scores: r.by?.[cls] ?? null }))} kind={view.target.kind} /><p className="lead">목표 "{view.target.name}" · {view.cover.used.toLocaleString()}행으로 평가</p></>
         : <p className="note">데이터와 모델 위젯을 하나 이상 이어 주세요. 모델을 여러 개 이으면 나란히 비교합니다.</p>}
-    </div>
+    </Frame>
   )
 }
 
@@ -113,7 +116,7 @@ export function PredictView({ id, view }: ViewProps) {
   const scored = view.scores.filter((r: Run) => r.scores)
   const kinds: string[][] = [...new Map<string, string[]>(view.preds.filter((p: Pred) => p.cats.length).map((p: Pred) => [p.cats.join('\n'), p.cats])).values()]
   return (
-    <div className="body flush">
+    <Frame flush>
       {(view.stopped.length > 0 || view.filled.length > 0 || view.strange.length > 0 || (cover && cover.used < cover.total)) && <div className="asks">
         <ColumnNote id={id} stopped={view.stopped} filled={view.filled} />
         {view.strange.map((x: { col: string; values: string[]; rows: number }) => <div className="ask mild" key={x.col}><div><p><b>{x.col}</b>의 {x.values.slice(0, 5).join(', ')}{x.values.length > 5 ? ` 등 ${x.values.length}가지` : ''}({x.rows.toLocaleString()}행)는 학습할 때 없던 값이라 가장 흔한 값으로 보고 예측했어요.</p></div></div>)}
@@ -122,7 +125,7 @@ export function PredictView({ id, view }: ViewProps) {
       {scored.length > 0 && <div className="pad"><Scores runs={scored.filter((r: { kind: string }) => r.kind === scored[0].kind)} kind={scored[0].kind} /><p className="lead">학습에 쓴 데이터를 그대로 예측하면 점수가 실제보다 높게 나와요.</p></div>}
       {kinds.map(cats => <ul className="legend order" key={cats.join()}><li>확률 순서</li>{cats.map((c, k) => <li key={c}><i style={{ background: paint(k) }} />{c}</li>)}</ul>)}
       {table && <Grid t={table} drawn={drawn} />}
-    </div>
+    </Frame>
   )
 }
 
@@ -137,11 +140,12 @@ export function ConfusionView({ id, s, view }: ViewProps) {
   const flip = (k: string) => { const n = new Set(sel); n.has(k) ? n.delete(k) : n.add(k); set({ cells: [...n] }) }
   const pick = (f: (i: number, j: number) => boolean) => set({ cells: cats.flatMap((_, i) => cats.flatMap((_, j) => (f(i, j) ? [`${i}-${j}`] : []))) })
   return (
-    <div className="body">
-      <div className="controls bare">
-        <Seg label="모델" value={String(Math.min(s.run, view.names.length - 1))} options={view.names.map((n: string, i: number) => [String(i), n])} onChange={v => set({ run: +v })} />
+    <Frame side={<><Part title="옵션">
+        <Pick label="모델" value={String(Math.min(s.run, view.names.length - 1))} options={view.names.map((n: string, i: number) => [String(i), n])} onChange={v => set({ run: +v })} />
         <Seg label="표시" value={show} options={[['n', '개수'], ['r', '실제 가운데 비율'], ['c', '예측 가운데 비율']]} onChange={setShow} />
-      </div>
+      </Part><Part title="행 고르기">
+        <button className="ghost" onClick={() => pick((i, j) => i !== j)}>틀린 것 고르기</button><button className="ghost" onClick={() => pick((i, j) => i === j)}>맞은 것 고르기</button>{sel.size > 0 && <button className="ghost" onClick={() => set({ cells: [] })}>선택 지우기</button>}
+      </Part></>}>
       <div className="xs"><table className="matrix">
         <thead><tr><td colSpan={2} rowSpan={2} /><th colSpan={cats.length} className="axis">예측</th><td /></tr><tr>{cats.map(c => <th key={c}>{c}</th>)}<td>합계</td></tr></thead>
         <tbody>
@@ -156,9 +160,8 @@ export function ConfusionView({ id, s, view }: ViewProps) {
           <tr><td colSpan={2}>합계</td>{col.map((c, j) => <td key={j}>{c}</td>)}<td>{row.reduce((a, b) => a + b, 0)}</td></tr>
         </tbody>
       </table></div>
-      <div className="row"><button className="ghost" onClick={() => pick((i, j) => i !== j)}>틀린 것 고르기</button><button className="ghost" onClick={() => pick((i, j) => i === j)}>맞은 것 고르기</button>{sel.size > 0 && <button className="ghost" onClick={() => set({ cells: [] })}>선택 지우기</button>}</div>
       <p className="lead">{view.picked ? <><b>{view.picked}행</b>을 다음 위젯으로 보냅니다.</> : '칸을 누르면 그 행만 골라 다음 위젯으로 보낼 수 있어요.'}</p>
       {view.cover.used < view.cover.total && <p className="note"><b>{partly(view.cover).slice(3)}</b>만 평가한 결과입니다. 빠진 까닭은 모델 평가 위젯에서 볼 수 있어요.</p>}
-    </div>
+    </Frame>
   )
 }
