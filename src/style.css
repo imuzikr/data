@@ -48,9 +48,9 @@ main { flex: 1; display: flex; min-height: 0; }
 .shelf h2 svg { transition: rotate .16s; } .shelf h2 [aria-expanded=false] svg { rotate: -90deg; } .shelf h2 small { margin-left: auto; font-size: 12px; font-weight: 600; color: inherit; }
 .shelf h2 { position: sticky; top: calc(var(--i) * var(--s)); bottom: calc((var(--n) - 1 - var(--i)) * var(--s)); z-index: 1; height: var(--s); margin: 0; padding: 2px 0 3px; background: var(--shelf); } .shelf h2 button { scroll-margin-block: calc(var(--n) * var(--s) * -1); } .shelf h2.far svg { opacity: .3; rotate: -90deg; } .shelf .items { padding: 4px 0 9px; } .shelf .items:empty { padding: 0; }
 .jump { display: none; }
-.shelf .items { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; }
-.shelf .items button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 7px 1px 6px; border-radius: 13px; font-size: 13px; line-height: 1.22; font-weight: 520; word-break: keep-all; cursor: grab; }
-.shelf .items button small { display: block; font-size: 11.5px; letter-spacing: -.02em; }
+.shelf .items { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px 2px; }
+.shelf .items button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 7px 3px 6px; border-radius: 13px; font-size: 12.5px; letter-spacing: -.02em; line-height: 1.25; font-weight: 520; word-break: keep-all; cursor: grab; }
+.shelf .items button small { display: block; font-size: 11px; letter-spacing: -.03em; }
 .shelf .items button:hover { background: #fff; box-shadow: 0 2px 10px #1f254714; }
 .shelf .ds-widget { transition: transform .16s; }
 .shelf .items button:hover .ds-widget { transform: translateY(-2px) scale(1.05); }

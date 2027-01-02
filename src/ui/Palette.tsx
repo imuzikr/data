@@ -89,7 +89,7 @@ export function Palette() {
                   {shown && items.map(w => (
                     <button key={w.type} draggable onClick={() => add(w.type)} onPointerEnter={() => setTip(w)} onFocus={() => setTip(w)}
                       onDragStart={e => { e.dataTransfer.setData('application/x-dstudio', w.type); e.dataTransfer.effectAllowed = 'copy'; const b = e.currentTarget.querySelector('img')!; e.dataTransfer.setDragImage(b, 22, 22) }}>
-                      <Tile type={w.type} size={44} flat />{w.name.includes(' (') ? <span>{w.name.split(' (')[0]} <small>({w.name.split(' (')[1]}</small></span> : w.name}
+                      <Tile type={w.type} size={44} flat />{w.name.includes(' (') ? <span>{w.name.split(' (')[0]} <small>({w.name.split(' (')[1]}</small></span> : <span>{w.name.replace('그래프', '')}{w.name.endsWith('그래프') && <><wbr />그래프</>}</span>}
                     </button>
                   ))}
                 </div>
