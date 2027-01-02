@@ -38,7 +38,7 @@ export const WIDGETS: WidgetSpec[] = [
   { type: 'dataset', name: '예제 데이터', en: 'Datasets', cat: 'data', hint: '바로 써 볼 수 있는 데이터를 고릅니다.', inputs: [], outputs: [data()], defaults: { id: 'iris' }, size: [460, 520] },
   { type: 'input', name: '데이터 직접 입력', en: 'Enter Data', cat: 'data', hint: '표에 값을 바로 적어 데이터를 만듭니다. 엑셀에서 복사해 붙여 넣을 수도 있습니다.', inputs: [], outputs: [data()], defaults: { cols: [{ name: '이름' }, { name: '키(cm)' }, { name: '신발 크기(mm)' }], rows: [] }, size: [600, 460] },
   { type: 'paint', name: '점 찍어 데이터 만들기', en: 'Paint Data', cat: 'data', hint: '빈 좌표에 점을 찍어 데이터를 만듭니다. 모델이 어떻게 나누는지 실험하기 좋습니다.', inputs: [], outputs: [data()], defaults: { dots: [], size: 24, group: true }, size: [560, 640] },
-  { type: 'table', name: '데이터 표', en: 'Data Table', cat: 'data', hint: '데이터를 표로 보고 행을 고릅니다.', inputs: [data()], outputs: [picked, data('data', '전체 데이터')], defaults: { sel: [] }, size: [640, 420] },
+  { type: 'table', name: '데이터 테이블', en: 'Data Table', cat: 'data', hint: '데이터를 표로 보고 행을 고릅니다.', inputs: [data()], outputs: [picked, data('data', '전체 데이터')], defaults: { sel: [] }, size: [640, 420] },
   { type: 'stats', name: '열 통계', en: 'Column Statistics', cat: 'data', hint: '열마다 평균, 중앙값, 퍼진 정도, 빈칸 수를 한 표로 봅니다.', inputs: [data()], outputs: [data('table', '통계 표')], defaults: { sort: '', desc: true }, size: [880, 500] },
   { type: 'save', name: '데이터 저장', en: 'Save Data', cat: 'data', hint: '결과를 CSV 파일로 내보냅니다.', inputs: [data()], outputs: [], defaults: { name: '' }, size: [380, 260] },
 

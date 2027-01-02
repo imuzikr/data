@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import EngineWorker from './engine/worker?worker&inline'
 import type { FromWorker, GEdge, GNode, Graph, NodeState, Settings, ToWorker } from './engine/types'
 import { freshSettings, SPEC, pairings, whyNot } from './engine/widgets'
-import { uniqueName } from './core/names'
+import { renamed, uniqueName } from './core/names'
 import { blankNotes, MAX_NOTES, NOTE, readNotes, type Note, type NoteColor, type NoteKind } from './core/notes'
 import { analysisChanged, anchor, areaOf, inside, join, leave, mend, twinNote } from './core/noteLayout'
 import { EXAMPLES } from './examples'
@@ -215,7 +215,7 @@ export function rename(id: string, title: string, typing = false) {
 }
 /* 아래 세 가지는 위젯과 메모의 id를 함께 받는다. 메모만 바뀌면 그래프는 같은 것을 그대로 둬서 다시 계산하지 않는다. */
 const some = <T extends { id: string }>(l: T[], has: (id: string) => boolean, f: (l: T[]) => T[]) => (l.some(n => has(n.id)) ? f(l) : l)
-export const moveNodes = (pos: Map<string, { x: number; y: number }>) => {
+export const moveNodes = (pos: Map<string, { x: number; y: number; w?: number; h?: number }>) => {
   const go = <T extends GNode | Note>(l: T[]) => some(l, i => pos.has(i), l => l.map(n => ({ ...n, ...pos.get(n.id) })))
   commit(g => ({ nodes: go(g.nodes), notes: go(g.notes) }))
 }
@@ -389,7 +389,7 @@ function check(p: any): { name: string; files: StoredFile[] } & Board {
   const bad = new Error('데이터 스튜디오 작업 파일이 아니거나 내용이 손상되었습니다.')
   if (p?.v !== 1 || !Array.isArray(p.nodes) || !Array.isArray(p.edges)) throw bad
   const nodes: GNode[] = p.nodes.filter((n: any) => typeof n?.id === 'string' && Object.hasOwn(SPEC, n.type) && Number.isFinite(n.x) && Number.isFinite(n.y))
-    .map((n: any) => ({ id: n.id, type: n.type, x: n.x, y: n.y, title: typeof n.title === 'string' ? n.title : undefined, settings: cleanSettings(n.type, n.settings) }))
+    .map((n: any) => ({ id: n.id, type: n.type, x: n.x, y: n.y, title: typeof n.title === 'string' ? renamed(n.title) : undefined, settings: cleanSettings(n.type, n.settings) }))
   const type = new Map(nodes.map(n => [n.id, n.type]))
   const edges: GEdge[] = []
   for (const e of p.edges) {

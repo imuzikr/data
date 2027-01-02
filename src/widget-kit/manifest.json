@@ -18,7 +18,7 @@
     "waitingSmall": "waiting/small/dataset.webp"
   },
   "table": {
-    "name": "데이터 표",
+    "name": "데이터 테이블",
     "category": "데이터",
     "color": "#EF8E1B",
     "canvas": "webp/table.webp",
@@ -421,4 +421,4 @@
     "waitingCanvas": "waiting/webp/paint.webp",
     "waitingSmall": "waiting/small/paint.webp"
   }
-}
+}

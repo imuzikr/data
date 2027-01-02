@@ -3,8 +3,9 @@ import {
   Background, BackgroundVariant, BaseEdge, EdgeLabelRenderer, Handle, Position, ReactFlow, SelectionMode, getBezierPath, useConnection, useReactFlow,
   type ConnectionLineComponentProps, type Edge, type EdgeProps, type Node, type NodeProps,
 } from '@xyflow/react'
-import { Hand, Maximize, Minus, MousePointer2, MoveUpRight, Plus, Settings2, StickyNote, Trash2 } from 'lucide-react'
+import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, Hand, Maximize, Minus, MousePointer2, MoveUpRight, Plus, Settings2, StickyNote, Trash2 } from 'lucide-react'
 import { SPEC, emptyHint, pairings } from '../engine/widgets'
+import { align, type Align } from '../core/align'
 import { isMark, MARK_COLORS, NOTE, PICKS, stampStep, tucks, type NoteColor, type Pick } from '../core/notes'
 import { areaOf, arrowPath, carried, folding, holds, inside, shown, spanned, type Point, type Rect } from '../core/noteLayout'
 import { addMark, addNote, addWidget, attach, canConnect, connect, duplicate, editNote, foldNote, fresh, moveNodes, openNote, openWindow, removeItems, rename, rewire, tieId, toast, useStore } from '../store'
@@ -144,6 +145,13 @@ const tiesOf = (nodes: AnyNode[]): Tied[] => {
   })
 }
 
+/** 위젯에서 이름표를 뺀 그림의 높이 */
+const BALL = 64
+const LINES: [Align, typeof Plus, string][][] = [
+  [['left', AlignStartVertical, '왼쪽 맞춤'], ['center', AlignCenterVertical, '좌우 가운데 맞춤'], ['right', AlignEndVertical, '오른쪽 맞춤']],
+  [['top', AlignStartHorizontal, '위쪽 맞춤'], ['middle', AlignCenterHorizontal, '상하 가운데 맞춤'], ['bottom', AlignEndHorizontal, '아래쪽 맞춤']],
+  [['across', AlignHorizontalSpaceAround, '가로 간격 고르게'], ['down', AlignVerticalSpaceAround, '세로 간격 고르게']],
+]
 const nodeTypes = { bead: Bead, note: NoteView, mark: MarkView }
 /** 영역은 연결선보다도 뒤에 깔리고, 이름표와 테두리 말고는 눌리지 않아서 안쪽의 위젯을 그대로 쓸 수 있다. */
 const BEHIND = { zIndex: -2, pointerEvents: 'none' as const }
@@ -218,6 +226,31 @@ export function Canvas() {
   const [ctx, setCtx] = useState<NodeMenuAt | null>(null)
   const closeCtx = useCallback(() => setCtx(null), [])
   const [boxing, setBoxing] = useState(false)
+  /** 함께 맞출 것. 위젯에 붙은 메모와 영역 안의 것은 저마다 붙은 것을 따라간다. 위젯과 섞어 고른 숫자와 화살표는 제자리에 둔다. */
+  const rows = useMemo(() => {
+    const on = nodes.filter(n => n.selected && !n.hidden), ids = new Set(on.map(n => n.id))
+    const led = new Set(gm.flatMap(a => (ids.has(a.id) ? a.memberIds ?? [] : [])))
+    const own = on.filter(n => !led.has(n.id) && !(n.type !== 'bead' && ids.has(n.data.anchorId as string))), solid = own.filter(n => n.type === 'bead' || !isMark(n.data.kind))
+    return solid.length ? solid : own
+  }, [nodes, gm])
+  const line = (how: Align) => {
+    const now = stored(), notes = useStore.getState().notes, to = align(rows.map(n => ({ id: n.id, ...rectOf(n), ...(n.type === 'bead' ? { face: BALL } : {}) })), how)
+    const pos = new Map<string, Point & { w?: number; h?: number }>()
+    for (const [id, p] of to) {
+      const o = now.get(id)!, dx = p.x - o.x, dy = p.y - o.y
+      if (dx || dy) for (const i of carried([id], [id], notes)) { const q = now.get(i); if (q && !to.has(i)) pos.set(i, { x: q.x + dx, y: q.y + dy }); else if (i === id) pos.set(id, p) }
+    }
+    // 영역에 든 위젯이 밖으로 나가면 영역을 그만큼 늘린다.
+    const size = new Map(nodes.map(n => [n.id, rectOf(n)])), at = (i: string) => ({ ...size.get(i)!, ...pos.get(i) })
+    for (const a of notes) {
+      if (a.kind !== 'area' || a.collapsed || !a.memberIds?.some(i => pos.has(i))) continue
+      const r = { x: a.x, y: a.y, w: a.w, h: a.h, ...pos.get(a.id) }, all = a.memberIds.filter(i => size.has(i)).map(at)
+      if (all.every(b => holds(r, b))) continue
+      const x = Math.min(r.x, ...all.map(b => b.x - 20)), y = Math.min(r.y, ...all.map(b => b.y - 54))
+      pos.set(a.id, { x, y, w: Math.max(r.x + r.w, ...all.map(b => b.x + b.w + 20)) - x, h: Math.max(r.y + r.h, ...all.map(b => b.y + b.h + 20)) - y })
+    }
+    if (pos.size) moveNodes(pos)
+  }
   const leaving = useRef<string | null>(null), editing = useStore(s => s.naming)
   useEffect(() => {
     const id = leaving.current
@@ -462,6 +495,10 @@ export function Canvas() {
             <span className="pens">{(Object.keys(MARK_COLORS) as NoteColor[]).map(c => <button key={c} className={`c-${c}`} aria-label={`찍을 색: ${MARK_COLORS[c]}`} title={MARK_COLORS[c]} aria-pressed={c === pen.color} onClick={() => setPen({ ...pen, color: c })}><i /></button>)}</span>
             <span className="next" role="group" aria-label="찍을 크기"><button aria-label="작게 찍기" title="작게 찍기" disabled={!stampStep(pen.w, -1)} onClick={() => setPen({ ...pen, w: stampStep(pen.w, -1)! })}><Minus size={15} /></button><small>크기</small><button aria-label="크게 찍기" title="크게 찍기" disabled={!stampStep(pen.w, 1)} onClick={() => setPen({ ...pen, w: stampStep(pen.w, 1)! })}><Plus size={15} /></button></span></>}
         <button className="end" onClick={() => { arm(null) }}>{tool === 'stamp' ? '끝내기' : '취소'}</button>
+      </div>}
+      {rows.length > 1 && !boxing && !tool && !aiming && !naming && <div className="tool-tip lines" role="toolbar" aria-label="정렬">
+        <span className="say">{rows.length}개 정렬</span>
+        {LINES.map((l, i) => <span key={i} className="next">{l.map(([how, Icon, name]) => <button key={how} aria-label={name} title={name} disabled={(how === 'across' || how === 'down') && rows.length < 3} onClick={() => line(how)}><Icon size={18} /></button>)}</span>)}
       </div>}
       <div className="zoom" ref={addBox}>
         {adding && <div className="adds" role="group" aria-label="메모 종류"><NotePicks pick={placeNote} /></div>}
